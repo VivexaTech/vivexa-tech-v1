@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f7f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --primary: #0f766e;
+  --primary-foreground: #f8fafc;
+  --secondary: #eef2f6;
+  --secondary-foreground: #334155;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #ecfdf5;
+  --accent-foreground: #0f766e;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #0f766e;
+  --success: #059669;
+  --warning: #d97706;
+  --radius: 0.875rem;
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-lift: 0 4px 6px rgba(15, 23, 42, 0.03),
+    0 16px 40px rgba(15, 23, 42, 0.08);
+
+  /* VIT portal tokens */
+  --vit-primary: #6c3ce9;
+  --vit-primary-light: #ede7ff;
+  --vit-primary-dark: #4a1fb8;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--primary) 20%, white);
+}
+
+.glass {
+  background: color-mix(in oklab, white 78%, transparent);
+  backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in oklab, white 60%, var(--border));
+}
+
+.shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+
+.shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+
+.surface-grid {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(15, 118, 110, 0.08), transparent 35%),
+    radial-gradient(circle at 80% 0%, rgba(15, 23, 42, 0.05), transparent 30%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+/* VIT admin panel utility classes */
+@layer utilities {
+  .glass-card {
+    @apply bg-white border border-slate-200/80 shadow-sm rounded-2xl;
+  }
+
+  .glass-panel {
+    @apply bg-white border border-slate-200 shadow-sm;
+  }
+
+  .brand-gradient {
+    @apply bg-gradient-to-r from-[#6C3CE9] to-[#9B5DE5];
+  }
+
+  .brand-text {
+    @apply text-transparent bg-clip-text bg-gradient-to-r from-[#6C3CE9] to-[#9B5DE5];
+  }
+
+  .admin-page {
+    @apply w-full min-w-0 max-w-[1600px] mx-auto;
+  }
+
+  .admin-card-grid {
+    @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4;
+  }
+
+  .admin-table-scroll {
+    @apply overflow-x-auto overscroll-x-contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-actions-stack {
+    @apply flex flex-col sm:flex-row gap-2 w-full sm:w-auto;
+  }
+
+  .admin-actions-stack > * {
+    @apply w-full sm:w-auto justify-center;
+  }
+}
+
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  aside,
+  header,
+  .no-print,
+  div[class*="blur-"] {
+    display: none !important;
+  }
+
+  .print-receipt-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    padding: 40px;
+    background: white !important;
+    box-shadow: none !important;
+    border: none !important;
+    color: black !important;
+  }
+
+  .print-receipt-container * {
+    color: black !important;
+    border-color: #e5e7eb !important;
+  }
+
+  .print-receipt-container .print-text-gray {
+    color: #4b5563 !important;
+  }
+
+  .print-receipt-container .print-bg-gray {
+    background-color: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-receipt-container .print-border-b {
+    border-bottom: 1px solid #e5e7eb !important;
+  }
+}

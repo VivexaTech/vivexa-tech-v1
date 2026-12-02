@@ -1,0 +1,44 @@
+# Vivexa Institute of Technology (VIT Gurugram)
+> Leading Computer Training & IT Education Institute in Gurugram, Haryana, India.
+
+## About the Institute
+Vivexa Institute of Technology (VIT) provides career-focused, 100% practical computer education, software engineering, financial accounting, and emerging AI tools training. Located at Bajghera Chowk, Palam Vihar Phase 1, Gurugram (DD Complex), VIT serves students locally across Palam Vihar, Dwarka Expressway, and Gurugram sectors as well as globally with online and hybrid training programs, dedicated 1:1 computer lab practice, experienced faculty, and online verifiable certificates.
+
+- Website: https://vit.vivexatech.in
+- Phone: +91 95821 94338
+- Email: info@vivexatech.in
+- Campus Address: Plot No. E1-7, 1st Floor, DD Complex, Bajghera Chowk, Palam Vihar Phase 1, Gurgaon, Haryana 122017, India
+- Google Business Profile: https://share.google/ptTFRSUFb9V1QEK9g
+- Hours: Monday - Saturday | 9:00 AM - 6:00 PM (Sunday by appointment)
+
+## Popular Courses Offered
+1. DCA (Diploma in Computer Applications) - 6 Months: Windows, MS Office suite, typing, databases, internet safety.
+2. ADCA (Advanced Diploma in Computer Applications) - 12 Months: 1-Year complete diploma with office automation, Tally Prime GST, Photoshop, and web basics.
+3. Tally Prime with GST & Computerized Accounting - 3 Months: Vouchers, ledger, inventory, e-invoicing, TDS, payroll, and GSTR-1/GSTR-3B return filing.
+4. Basic Computer Skills & Digital Literacy - 2-3 Months: Touch typing, Windows, MS Word, Excel, PowerPoint, email, and digital payments.
+5. Advanced Excel & Business Analytics - 2 Months: XLOOKUP, dynamic arrays, pivot tables, Power Query, macros, and interactive KPI dashboards.
+6. Full Stack Web Development (MERN Stack) - 6 Months: HTML5, CSS3, JavaScript ES6+, React.js, Node.js, Express, MongoDB, Git/GitHub, and cloud deployment.
+7. Graphic Design & UI/UX Multimedia - 4 Months: Adobe Photoshop, Illustrator, Canva, visual branding, social media creatives, print media, and Figma UI design.
+8. Data Analytics with Python & SQL - 4-6 Months: SQL querying, Python (Pandas, NumPy, Matplotlib), Advanced Excel, and Power BI dashboards.
+9. Artificial Intelligence & AI Tools for Professionals - 2 Months: ChatGPT, Claude, Midjourney, prompt engineering, and business workflow automation.
+10. Digital Marketing & SEO Specialist - 3-4 Months: Search Engine Optimization, Google Ads, Meta Ads, social media strategy, and Google Analytics 4.
+
+## Primary Service Areas (Gurugram, Haryana)
+- Palam Vihar (Blocks A-J, Vyapar Kendra, Pocket C, Pocket F)
+- Bajghera & Bajghera Chowk
+- New Palam Vihar (Phase 1, 2, 3)
+- Dwarka Expressway (Sectors 101, 102, 105, 110, 110A)
+- Sector 23 & Sector 23A
+- Sector 22 & Sector 22B
+- Sector 21 & Sector 21A
+- Ashok Vihar Phase 1, 2, 3, 3 Ext. & Sheetla Mata Mandir
+- Old Delhi Road (Sectors 12, 13, 14)
+- Dundahera & Mullahera (near Udyog Vihar & Cyber City border)
+- Choma, Krishna Chowk, Om Vihar & Carterpuri
+- Sectors 2, 3, 4, 5
+
+## Key Features & Differentiators
+- 1:1 Computer-to-Student Ratio: Every student works on their own dedicated PC in every lab session.
+- 100% Practical Focus: Learning through real assignments, business vouchers, and live code deployment.
+- Verifiable Credentials: Certificates can be checked 24/7 on https://vit.vivexatech.in/verify.
+- Flexible Batches: Regular weekday batches and weekend options for college students and working professionals.

@@ -1,0 +1,148 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPublished() {
+      return resource.data.status == "published";
+    }
+
+    // Employee documents keyed by numeric employeeId (e.g. 12701)
+    match /employees/{employeeId} {
+      // Public team directory and verification fallback.
+      // Prefer /api/verify with Firebase Admin to avoid exposing phone numbers.
+      allow get: if true;
+      allow list: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /counters/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /countries/{countryId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /clientLogos/{logoId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /blogs/{blogId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /careerOpportunities/{opportunityId} {
+      allow get: if isSignedIn() || isPublished();
+      allow list: if isSignedIn() || isPublished();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /careerApplications/{applicationId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          "opportunityId",
+          "opportunityTitle",
+          "opportunityType",
+          "name",
+          "email",
+          "phone",
+          "location",
+          "resumeUrl",
+          "portfolioUrl",
+          "coverLetter",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.opportunityId is string
+        && request.resource.data.opportunityTitle is string
+        && request.resource.data.opportunityType in ["Job", "Internship"]
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.phone is string
+        && request.resource.data.status == "new"
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() < 120
+        && request.resource.data.email.size() < 200
+        && request.resource.data.email.matches(".*@.*\\..*")
+        && request.resource.data.phone.size() > 6
+        && request.resource.data.phone.size() < 40;
+      allow get, list, update, delete: if isSignedIn();
+    }
+
+    match /contactInquiries/{inquiryId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          "name",
+          "email",
+          "phone",
+          "company",
+          "subject",
+          "message",
+          "services",
+          "budget",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.phone is string
+        && request.resource.data.subject is string
+        && request.resource.data.message is string
+        && request.resource.data.status == "new"
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() < 120
+        && request.resource.data.email.size() < 200
+        && request.resource.data.email.matches(".*@.*\\..*")
+        && request.resource.data.subject.size() > 1
+        && request.resource.data.message.size() > 9;
+      allow get, list, update, delete: if isSignedIn();
+    }
+
+    // Enterprise Administration & Access Control Rules
+    match /admin_users/{userId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /departments/{deptId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /approval_requests/{requestId} {
+      allow read, create: if isSignedIn();
+      // Allow update only if signed in and cannot self-approve
+      allow update: if isSignedIn()
+        && (request.resource.data.status != "approved" || resource.data.requesterId != request.auth.uid);
+      allow delete: if isSignedIn();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      // Strictly immutable: no updates or deletions allowed to audit trail
+      allow update, delete: if false;
+    }
+  }
+}
