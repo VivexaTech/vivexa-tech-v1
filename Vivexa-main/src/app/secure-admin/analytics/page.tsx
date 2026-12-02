@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import PageTransition from "@/components/admin/PageTransition";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 const COLORS = ['#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'];
 
@@ -37,7 +37,7 @@ export default function AnalyticsPage() {
     const fetchAnalyticsData = async () => {
       try {
         // Fetch Students for Course Popularity
-        const studentsSnap = await getDocs(collection(db, "students"));
+        const studentsSnap = await getDocs(collection(getVitDb(), "students"));
         const coursesCount: Record<string, number> = {};
         
         studentsSnap.forEach((doc) => {
@@ -53,7 +53,7 @@ export default function AnalyticsPage() {
         setCoursePopularity(popularity);
 
         // Fetch Admissions for Growth Trend (Mocking past months based on real data dates)
-        const admissionsSnap = await getDocs(collection(db, "admissions"));
+        const admissionsSnap = await getDocs(collection(getVitDb(), "admissions"));
         const monthsCount: Record<string, number> = {};
         
         // Initialize last 6 months to 0 for a continuous graph

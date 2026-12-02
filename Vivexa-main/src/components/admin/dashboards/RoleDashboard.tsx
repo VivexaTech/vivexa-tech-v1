@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/vit/AuthContext";
 import { collection, getCountFromServer, getDocs, query, where } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import Link from "next/link";
 import { btnPrimary } from "@/lib/vit/theme";
 import { normalizeRole } from "@/lib/vit/rbac";
@@ -53,10 +53,10 @@ function SuperAdminDashboard() {
     const load = async () => {
       try {
         const [studentsSnap, usersSnap, feesSnap, certsSnap] = await Promise.all([
-          getDocs(collection(db, "students")),
-          getDocs(collection(db, "users")),
-          getDocs(collection(db, "student_fees")),
-          getCountFromServer(collection(db, "certificates")),
+          getDocs(collection(getVitDb(), "students")),
+          getDocs(collection(getVitDb(), "users")),
+          getDocs(collection(getVitDb(), "student_fees")),
+          getCountFromServer(collection(getVitDb(), "certificates")),
         ]);
 
         let trainers = 0;
@@ -143,12 +143,12 @@ function AdminDepartmentDashboard() {
   useEffect(() => {
     const load = async () => {
       const [admSnap, enqSnap, inqSnap, feesSnap, courseSnap, stuSnap] = await Promise.all([
-        getDocs(collection(db, "admissions")),
-        getCountFromServer(collection(db, "course_enquiries")),
-        getDocs(collection(db, "institute_inquiries")),
-        getDocs(query(collection(db, "student_fees"), where("paymentStatus", "in", ["Pending", "Partial"]))),
-        getDocs(collection(db, "courses")),
-        getDocs(collection(db, "students")),
+        getDocs(collection(getVitDb(), "admissions")),
+        getCountFromServer(collection(getVitDb(), "course_enquiries")),
+        getDocs(collection(getVitDb(), "institute_inquiries")),
+        getDocs(query(collection(getVitDb(), "student_fees"), where("paymentStatus", "in", ["Pending", "Partial"]))),
+        getDocs(collection(getVitDb(), "courses")),
+        getDocs(collection(getVitDb(), "students")),
       ]);
 
       const today = new Date().toISOString().slice(0, 10);
@@ -222,10 +222,10 @@ function TrainerDashboard({ assignedBatchIds }: { assignedBatchIds?: string[] })
   useEffect(() => {
     const load = async () => {
       const [batchSnap, leaveSnap, testSnap, classSnap] = await Promise.all([
-        getDocs(collection(db, "batches")),
-        getDocs(query(collection(db, "leave_requests"), where("status", "==", "pending"))),
-        getDocs(collection(db, "institute_tests")),
-        getDocs(collection(db, "class_sessions")),
+        getDocs(collection(getVitDb(), "batches")),
+        getDocs(query(collection(getVitDb(), "leave_requests"), where("status", "==", "pending"))),
+        getDocs(collection(getVitDb(), "institute_tests")),
+        getDocs(collection(getVitDb(), "class_sessions")),
       ]);
 
       const allBatches = batchSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Batch[];

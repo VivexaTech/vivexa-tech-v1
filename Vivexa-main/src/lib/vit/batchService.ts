@@ -10,7 +10,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { Batch, BatchStatus } from "@/types/erp";
 
 function sortBatches(list: Batch[]): Batch[] {
@@ -26,7 +26,7 @@ export function subscribeToBatches(
   onError?: (err: Error) => void
 ): Unsubscribe {
   return onSnapshot(
-    collection(db, "batches"),
+    collection(getVitDb(), "batches"),
     (snap) => {
       const list = snap.docs.map(
         (d) =>
@@ -56,11 +56,11 @@ async function syncStudentsToBatch(
   const chunkSize = 400;
   for (let i = 0; i < allAffected.length; i += chunkSize) {
     const chunk = allAffected.slice(i, i + chunkSize);
-    const batch = writeBatch(db);
+    const batch = writeBatch(getVitDb());
 
     for (const studentId of chunk) {
       const isAssigned = studentIds.includes(studentId);
-      const studentRef = doc(db, "students", studentId);
+      const studentRef = doc(getVitDb(), "students", studentId);
       const snap = await getDoc(studentRef);
       if (!snap.exists()) continue;
 
@@ -107,7 +107,7 @@ export async function upsertBatch(
   options?: { isNew?: boolean }
 ) {
   const id = batch.id || batch.batchId || `BAT-${Date.now()}`;
-  const ref = doc(db, "batches", id);
+  const ref = doc(getVitDb(), "batches", id);
 
   let previousStudentIds: string[] = [];
   if (!options?.isNew) {
@@ -145,13 +145,13 @@ export async function upsertBatch(
 }
 
 export async function updateBatchStatus(id: string, status: BatchStatus) {
-  await updateDoc(doc(db, "batches", id), { status, updatedAt: serverTimestamp() });
+  await updateDoc(doc(getVitDb(), "batches", id), { status, updatedAt: serverTimestamp() });
 }
 
 export async function deleteBatch(id: string) {
-  const snap = await getDoc(doc(db, "batches", id));
+  const snap = await getDoc(doc(getVitDb(), "batches", id));
   const studentIds = (snap.data()?.studentIds as string[]) || [];
-  await deleteDoc(doc(db, "batches", id));
+  await deleteDoc(doc(getVitDb(), "batches", id));
   if (snap.exists()) {
     const data = snap.data() as Batch;
     await syncStudentsToBatch(id, data.name, data.courseId, data.courseTitle, [], studentIds);
@@ -159,11 +159,11 @@ export async function deleteBatch(id: string) {
 }
 
 export async function assignStudentsToBatch(batchId: string, studentIds: string[]) {
-  const snap = await getDoc(doc(db, "batches", batchId));
+  const snap = await getDoc(doc(getVitDb(), "batches", batchId));
   if (!snap.exists()) throw new Error("Batch not found");
   const data = snap.data() as Batch;
   const previous = data.studentIds || [];
-  await updateDoc(doc(db, "batches", batchId), {
+  await updateDoc(doc(getVitDb(), "batches", batchId), {
     studentIds,
     updatedAt: serverTimestamp(),
   });

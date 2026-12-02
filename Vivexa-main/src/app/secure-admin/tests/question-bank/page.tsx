@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import PageTransition from "@/components/admin/PageTransition";
 import { BookOpen, Download, Search, Trash2 } from "lucide-react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { downloadCsv, questionBankToCsv } from "@/lib/vit/testCsv";
 import { deleteQuestionBankEntry } from "@/lib/vit/questionBankService";
 import { useToast } from "@/context/vit/ToastContext";
@@ -21,7 +21,7 @@ export default function QuestionBankPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(collection(db, "question_bank"), (snap) => {
+    return onSnapshot(collection(getVitDb(), "question_bank"), (snap) => {
       setEntries(
         snap.docs.map(
           (d) =>

@@ -1,5 +1,5 @@
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export type CertificateEligibility = {
   eligible: boolean;
@@ -19,7 +19,7 @@ export async function checkCertificateEligibility(studentId: string): Promise<Ce
   let remainingFee = 0;
   const pendingTests: string[] = [];
 
-  const feeSnap = await getDoc(doc(db, "student_fees", studentId));
+  const feeSnap = await getDoc(doc(getVitDb(), "student_fees", studentId));
   if (!feeSnap.exists()) {
     reasons.push("No fee record found for this student.");
   } else {
@@ -33,7 +33,7 @@ export async function checkCertificateEligibility(studentId: string): Promise<Ce
     }
   }
 
-  const studentSnap = await getDoc(doc(db, "students", studentId));
+  const studentSnap = await getDoc(doc(getVitDb(), "students", studentId));
   if (studentSnap.exists()) {
     const data = studentSnap.data();
     const enrolled = data.enrolledCourse;
@@ -46,7 +46,7 @@ export async function checkCertificateEligibility(studentId: string): Promise<Ce
     reasons.push("Student profile not found.");
   }
 
-  const testsSnap = await getDocs(collection(db, "students", studentId, "tests"));
+  const testsSnap = await getDocs(collection(getVitDb(), "students", studentId, "tests"));
   if (testsSnap.empty) {
     testsCompleted = true;
   } else {

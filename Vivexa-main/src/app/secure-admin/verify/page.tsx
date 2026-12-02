@@ -4,7 +4,7 @@ import { useState } from "react";
 import PageTransition from "@/components/admin/PageTransition";
 import { Search, CheckCircle, XCircle, Award, ExternalLink, Download } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { btnPrimary, inputClass, labelClass } from "@/lib/vit/theme";
 
 export default function VerifyToolPage() {
@@ -22,7 +22,7 @@ export default function VerifyToolPage() {
     setResult(null);
 
     try {
-      const docRef = doc(db, "certificates", certId.trim());
+      const docRef = doc(getVitDb(), "certificates", certId.trim());
       const docSnap = await getDoc(docRef);
 
       if (docSnap.exists()) {

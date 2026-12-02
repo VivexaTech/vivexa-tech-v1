@@ -5,7 +5,7 @@ import {
   query,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { CourseCategory } from "@/types/category";
 import { DEFAULT_COURSE_CATEGORIES } from "@/types/category";
 
@@ -13,7 +13,7 @@ export function subscribeToCategories(
   callback: (categories: CourseCategory[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, "categories"), orderBy("order", "asc"));
+  const q = query(collection(getVitDb(), "categories"), orderBy("order", "asc"));
   return onSnapshot(
     q,
     (snap) => {

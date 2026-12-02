@@ -1,5 +1,5 @@
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { CustomUser } from "@/context/vit/AuthContext";
 
 export async function logAudit(
@@ -15,7 +15,7 @@ export async function logAudit(
   if (!user?.email) return;
 
   try {
-    await addDoc(collection(db, "audit_logs"), {
+    await addDoc(collection(getVitDb(), "audit_logs"), {
       userId: user.uid,
       userEmail: user.email,
       userName: user.fullName || user.email,

@@ -12,7 +12,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { ApprovalActionType, ApprovalRequest, ApprovalStatus } from "@/types/rbac";
 import { deleteDoc, setDoc } from "firebase/firestore";
 import { syncStudentFeeMirror } from "@/lib/vit/feeSync";
@@ -29,7 +29,7 @@ export async function createApprovalRequest(
     payload: Record<string, unknown>;
   }
 ): Promise<string> {
-  const ref = await addDoc(collection(db, "approval_requests"), {
+  const ref = await addDoc(collection(getVitDb(), "approval_requests"), {
     actionType: input.actionType,
     status: "pending" as ApprovalStatus,
     requestedBy: user.email,
@@ -67,7 +67,7 @@ function sortByCreatedAtDesc(items: ApprovalRequest[]): ApprovalRequest[] {
 export function subscribePendingApprovals(
   callback: (requests: ApprovalRequest[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, "approval_requests"), where("status", "==", "pending"));
+  const q = query(collection(getVitDb(), "approval_requests"), where("status", "==", "pending"));
   return onSnapshot(
     q,
     (snap) => {
@@ -91,7 +91,7 @@ export function subscribePendingApprovals(
 }
 
 export function subscribeAllApprovals(callback: (requests: ApprovalRequest[]) => void): Unsubscribe {
-  const q = query(collection(db, "approval_requests"), orderBy("createdAt", "desc"));
+  const q = query(collection(getVitDb(), "approval_requests"), orderBy("createdAt", "desc"));
   return onSnapshot(
     q,
     (snap) => {
@@ -114,7 +114,7 @@ export async function approveRequest(
   reviewer: CustomUser,
   reviewRemarks?: string
 ): Promise<void> {
-  const ref = doc(db, "approval_requests", requestId);
+  const ref = doc(getVitDb(), "approval_requests", requestId);
   const snap = await getDoc(ref);
   if (!snap.exists()) throw new Error("Request not found");
   const data = snap.data() as ApprovalRequest;
@@ -140,7 +140,7 @@ export async function rejectRequest(
   reviewer: CustomUser,
   reviewRemarks?: string
 ): Promise<void> {
-  const ref = doc(db, "approval_requests", requestId);
+  const ref = doc(getVitDb(), "approval_requests", requestId);
   await updateDoc(ref, {
     status: "rejected",
     reviewedBy: reviewer.email,
@@ -162,7 +162,7 @@ async function executeApprovalAction(request: ApprovalRequest): Promise<void> {
   switch (actionType) {
     case "student_delete": {
       const studentId = String(payload.studentId || targetId);
-      const studentRef = doc(db, "students", studentId);
+      const studentRef = doc(getVitDb(), "students", studentId);
       const studentSnap = await getDoc(studentRef);
       if (!studentSnap.exists()) throw new Error("Student not found");
 
@@ -182,23 +182,23 @@ async function executeApprovalAction(request: ApprovalRequest): Promise<void> {
         const subSnap = await getDocs(collection(studentRef, sub));
         await Promise.all(subSnap.docs.map((d) => deleteDoc(d.ref)));
       }
-      const progressRef = doc(db, "students", studentId, "progress", "summary");
+      const progressRef = doc(getVitDb(), "students", studentId, "progress", "summary");
       const progressSnap = await getDoc(progressRef);
       if (progressSnap.exists()) await deleteDoc(progressRef);
-      const feesMirrorRef = doc(db, "students", studentId, "fees", "current");
+      const feesMirrorRef = doc(getVitDb(), "students", studentId, "fees", "current");
       const feesMirrorSnap = await getDoc(feesMirrorRef);
       if (feesMirrorSnap.exists()) await deleteDoc(feesMirrorRef);
 
       await deleteDoc(studentRef);
 
-      const feeLedgerRef = doc(db, "student_fees", studentId);
+      const feeLedgerRef = doc(getVitDb(), "student_fees", studentId);
       const feeLedgerSnap = await getDoc(feeLedgerRef);
       if (feeLedgerSnap.exists()) await deleteDoc(feeLedgerRef);
       break;
     }
     case "fee_modification": {
       const feeId = String(payload.feeId || targetId);
-      const feeRef = doc(db, "student_fees", feeId);
+      const feeRef = doc(getVitDb(), "student_fees", feeId);
       const feeSnap = await getDoc(feeRef);
       if (!feeSnap.exists()) throw new Error("Fee record not found");
       const updates = payload.updates as Record<string, unknown>;
@@ -221,7 +221,7 @@ async function executeApprovalAction(request: ApprovalRequest): Promise<void> {
     }
     case "admission_cancel": {
       const admissionId = String(payload.admissionId || targetId);
-      await updateDoc(doc(db, "admissions", admissionId), {
+      await updateDoc(doc(getVitDb(), "admissions", admissionId), {
         status: "cancelled",
         cancelledAt: serverTimestamp(),
       });
@@ -229,21 +229,21 @@ async function executeApprovalAction(request: ApprovalRequest): Promise<void> {
     }
     case "certificate_cancel": {
       const certId = String(payload.certificateId || targetId);
-      await deleteDoc(doc(db, "certificates", certId));
+      await deleteDoc(doc(getVitDb(), "certificates", certId));
       const studentId = String(payload.studentId || "");
       if (studentId) {
-        await deleteDoc(doc(db, "students", studentId, "certificates", certId));
+        await deleteDoc(doc(getVitDb(), "students", studentId, "certificates", certId));
       }
       break;
     }
     case "batch_delete": {
       const batchId = String(payload.batchId || targetId);
-      await deleteDoc(doc(db, "batches", batchId));
+      await deleteDoc(doc(getVitDb(), "batches", batchId));
       break;
     }
     case "course_delete": {
       const courseId = String(payload.courseId || targetId);
-      await deleteDoc(doc(db, "courses", courseId));
+      await deleteDoc(doc(getVitDb(), "courses", courseId));
       break;
     }
     default:
@@ -252,7 +252,7 @@ async function executeApprovalAction(request: ApprovalRequest): Promise<void> {
 }
 
 export async function getPendingApprovalCount(): Promise<number> {
-  const q = query(collection(db, "approval_requests"), where("status", "==", "pending"));
+  const q = query(collection(getVitDb(), "approval_requests"), where("status", "==", "pending"));
   const snap = await getDocs(q);
   return snap.size;
 }

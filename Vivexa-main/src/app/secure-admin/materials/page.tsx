@@ -14,7 +14,7 @@ import { btnPrimary, btnPrimaryBlock, btnSecondaryBlock, inputClass, labelClass,
 import { FileText, Plus, Pencil, Trash2 } from "lucide-react";
 import type { StudyMaterial } from "@/types/erp";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export default function MaterialsPage() {
   const { user } = useAuth();
@@ -73,7 +73,7 @@ export default function MaterialsPage() {
         const batch = batches.find((b) => b.id === material.batchId);
         studentIds = batch?.studentIds || [];
       } else {
-        const studentsSnap = await getDocs(collection(db, "students"));
+        const studentsSnap = await getDocs(collection(getVitDb(), "students"));
         studentsSnap.forEach((d) => {
           const enrolled = d.data().enrolledCourses;
           const match =

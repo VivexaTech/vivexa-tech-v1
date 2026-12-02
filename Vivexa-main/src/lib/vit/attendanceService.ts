@@ -10,7 +10,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { AttendanceEntry, AttendanceRecord, AttendanceStatus } from "@/types/erp";
 
 export function attendanceRecordId(batchId: string, date: string): string {
@@ -24,7 +24,7 @@ export function studentAttendanceDocId(batchId: string, date: string): string {
 export function subscribeToAttendance(
   callback: (records: AttendanceRecord[]) => void
 ): Unsubscribe {
-  return onSnapshot(collection(db, "attendance_records"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "attendance_records"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttendanceRecord));
     list.sort((a, b) => b.date.localeCompare(a.date));
     callback(list);
@@ -36,7 +36,7 @@ export async function getAttendanceForBatchDate(
   date: string
 ): Promise<AttendanceRecord | null> {
   const id = attendanceRecordId(batchId, date);
-  const snap = await getDoc(doc(db, "attendance_records", id));
+  const snap = await getDoc(doc(getVitDb(), "attendance_records", id));
   if (!snap.exists()) return null;
   return { id: snap.id, ...snap.data() } as AttendanceRecord;
 }
@@ -55,7 +55,7 @@ async function recalculateStudentAttendance(
   courseId: string
 ): Promise<{ totalClasses: number; completedClasses: number; percentage: number }> {
   const snap = await getDocs(
-    query(collection(db, "attendance_records"), where("courseId", "==", courseId))
+    query(collection(getVitDb(), "attendance_records"), where("courseId", "==", courseId))
   );
 
   let total = 0;
@@ -87,11 +87,11 @@ export async function saveAttendance(
   meta?: { batchName?: string; courseTitle?: string }
 ) {
   const id = attendanceRecordId(batchId, date);
-  const existingSnap = await getDoc(doc(db, "attendance_records", id));
+  const existingSnap = await getDoc(doc(getVitDb(), "attendance_records", id));
   const isUpdate = existingSnap.exists();
 
   await setDoc(
-    doc(db, "attendance_records", id),
+    doc(getVitDb(), "attendance_records", id),
     {
       batchId,
       courseId,
@@ -107,7 +107,7 @@ export async function saveAttendance(
   );
 
   for (const entry of records) {
-    const studentRef = doc(db, "students", entry.studentId);
+    const studentRef = doc(getVitDb(), "students", entry.studentId);
     const studentSnap = await getDoc(studentRef);
     if (!studentSnap.exists()) continue;
 
@@ -132,7 +132,7 @@ export async function saveAttendance(
 
     // Day-level history: unique per student + batch + date
     await setDoc(
-      doc(db, "students", entry.studentId, "attendance", studentAttendanceDocId(batchId, date)),
+      doc(getVitDb(), "students", entry.studentId, "attendance", studentAttendanceDocId(batchId, date)),
       {
         courseId,
         batchId,
@@ -151,7 +151,7 @@ export async function saveAttendance(
     const [year, month] = date.split("-");
     const dayNum = Number(date.slice(8, 10));
     const monthKey = `${courseId}_${year}-${month}`;
-    const monthRef = doc(db, "students", entry.studentId, "attendance", monthKey);
+    const monthRef = doc(getVitDb(), "students", entry.studentId, "attendance", monthKey);
     const monthSnap = await getDoc(monthRef);
     const monthData = monthSnap.exists() ? monthSnap.data() : {};
     const present: number[] = Array.isArray(monthData.present) ? [...monthData.present] : [];

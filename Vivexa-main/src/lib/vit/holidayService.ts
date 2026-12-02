@@ -7,7 +7,7 @@ import {
   setDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export type InstituteHoliday = {
   id: string;
@@ -24,7 +24,7 @@ export const HOLIDAYS_COLLECTION = "institute_holidays";
 export function subscribeToHolidays(
   callback: (items: InstituteHoliday[]) => void
 ): Unsubscribe {
-  return onSnapshot(collection(db, HOLIDAYS_COLLECTION), (snap) => {
+  return onSnapshot(collection(getVitDb(), HOLIDAYS_COLLECTION), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as InstituteHoliday));
     list.sort((a, b) => b.date.localeCompare(a.date));
     callback(list);
@@ -36,7 +36,7 @@ export async function upsertHoliday(
   createdBy?: string
 ): Promise<string> {
   const id = holiday.id || holiday.date;
-  const ref = doc(db, HOLIDAYS_COLLECTION, id);
+  const ref = doc(getVitDb(), HOLIDAYS_COLLECTION, id);
   await setDoc(
     ref,
     {
@@ -53,5 +53,5 @@ export async function upsertHoliday(
 }
 
 export async function deleteHoliday(id: string): Promise<void> {
-  await deleteDoc(doc(db, HOLIDAYS_COLLECTION, id));
+  await deleteDoc(doc(getVitDb(), HOLIDAYS_COLLECTION, id));
 }

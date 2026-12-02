@@ -14,7 +14,7 @@ import {
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useToast } from "@/context/vit/ToastContext";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { btnPrimary, btnPrimaryBlock, btnSecondary, btnSecondaryBlock, inputClass, labelClass, modalFooter } from "@/lib/vit/theme";
@@ -39,7 +39,7 @@ export default function TestsPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    return onSnapshot(collection(db, "institute_tests"), (snap) => {
+    return onSnapshot(collection(getVitDb(), "institute_tests"), (snap) => {
       setTests(
         snap.docs.map(
           (d) =>
@@ -78,7 +78,7 @@ export default function TestsPage() {
     try {
       const newTestDocId = testId.trim();
       await setDoc(
-        doc(db, "institute_tests", newTestDocId),
+        doc(getVitDb(), "institute_tests", newTestDocId),
         {
           testId: newTestDocId,
           title: title.trim(),
@@ -111,7 +111,7 @@ export default function TestsPage() {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    await deleteDoc(doc(db, "institute_tests", deleteId));
+    await deleteDoc(doc(getVitDb(), "institute_tests", deleteId));
     showToast("success", "Test deleted.");
     setDeleteId(null);
   };

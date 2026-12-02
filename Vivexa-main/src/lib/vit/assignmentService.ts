@@ -7,11 +7,11 @@ import {
   setDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { Assignment } from "@/types/erp";
 
 export function subscribeToAssignments(callback: (items: Assignment[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, "assignments"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "assignments"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Assignment));
     callback(list);
   });
@@ -19,14 +19,14 @@ export function subscribeToAssignments(callback: (items: Assignment[]) => void):
 
 export async function createAssignment(assignment: Omit<Assignment, "id" | "createdAt">) {
   const id = `ASG-${Date.now()}`;
-  await setDoc(doc(db, "assignments", id), {
+  await setDoc(doc(getVitDb(), "assignments", id), {
     ...assignment,
     createdAt: serverTimestamp(),
   });
 
   for (const studentId of assignment.assignedStudentIds) {
     await setDoc(
-      doc(db, "students", studentId, "assignments", id),
+      doc(getVitDb(), "students", studentId, "assignments", id),
       {
         assignmentId: id,
         courseId: assignment.courseId,
@@ -44,5 +44,5 @@ export async function createAssignment(assignment: Omit<Assignment, "id" | "crea
 }
 
 export async function deleteAssignment(id: string) {
-  await deleteDoc(doc(db, "assignments", id));
+  await deleteDoc(doc(getVitDb(), "assignments", id));
 }

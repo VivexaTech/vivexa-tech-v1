@@ -66,20 +66,3 @@ export function getVitDb(): Firestore {
   }
   return _vitDb;
 }
-
-/**
- * Lazy proxies bound strictly to the named "vit" Firebase app so existing VIT
- * services can import `{ auth, db }` safely without build-time init or
- * cross-project contamination.
- */
-export const auth = new Proxy({} as Auth, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getVitAuth(), prop, receiver);
-  },
-});
-
-export const db = new Proxy({} as Firestore, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getVitDb(), prop, receiver);
-  },
-});

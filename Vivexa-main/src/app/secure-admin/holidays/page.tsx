@@ -15,7 +15,7 @@ import { useToast } from "@/context/vit/ToastContext";
 import { btnPrimary, btnPrimaryBlock, btnSecondaryBlock, inputClass, labelClass, modalFooter } from "@/lib/vit/theme";
 import { CalendarOff, Plus, Trash2 } from "lucide-react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export default function HolidaysPage() {
   const { user } = useAuth();
@@ -29,7 +29,7 @@ export default function HolidaysPage() {
 
   const notifyStudents = async (holiday: { date: string; title: string; reason?: string }) => {
     try {
-      const studentsSnap = await getDocs(collection(db, "students"));
+      const studentsSnap = await getDocs(collection(getVitDb(), "students"));
       const tasks: Promise<unknown>[] = [];
       studentsSnap.forEach((d) => {
         tasks.push(

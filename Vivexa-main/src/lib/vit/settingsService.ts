@@ -1,5 +1,5 @@
 import { doc, onSnapshot, serverTimestamp, setDoc, type Unsubscribe } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { InstituteSettings } from "@/types/erp";
 
 const SETTINGS_DOC = "institute";
@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: InstituteSettings = {
 export function subscribeToSettings(
   callback: (settings: InstituteSettings) => void
 ): Unsubscribe {
-  return onSnapshot(doc(db, "appConfig", SETTINGS_DOC), (snap) => {
+  return onSnapshot(doc(getVitDb(), "appConfig", SETTINGS_DOC), (snap) => {
     if (snap.exists()) {
       callback({ ...DEFAULT_SETTINGS, ...snap.data() } as InstituteSettings);
     } else {
@@ -35,12 +35,12 @@ export function subscribeToSettings(
 
 export async function saveSettings(settings: InstituteSettings) {
   await setDoc(
-    doc(db, "appConfig", SETTINGS_DOC),
+    doc(getVitDb(), "appConfig", SETTINGS_DOC),
     { ...settings, updatedAt: serverTimestamp() },
     { merge: true }
   );
   await setDoc(
-    doc(db, "appConfig", "main"),
+    doc(getVitDb(), "appConfig", "main"),
     {
       supportEmail: settings.email,
       supportPhone: settings.phone,

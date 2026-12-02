@@ -1,5 +1,5 @@
 import { doc, getDocs, query, setDoc, updateDoc, where, serverTimestamp, collection, increment } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export interface CertificateIssueData {
   certificateId: string;
@@ -17,7 +17,7 @@ export interface CertificateIssueData {
 }
 
 export async function studentHasCertificate(studentId: string, courseName?: string): Promise<boolean> {
-  const q = query(collection(db, "certificates"), where("studentId", "==", studentId));
+  const q = query(collection(getVitDb(), "certificates"), where("studentId", "==", studentId));
   const snap = await getDocs(q);
   if (!courseName) return !snap.empty;
   return snap.docs.some((d) => d.data().course === courseName);
@@ -54,7 +54,7 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     createdAt: serverTimestamp(),
   };
 
-  await setDoc(doc(db, "certificates", data.certificateId), adminRecord);
+  await setDoc(doc(getVitDb(), "certificates", data.certificateId), adminRecord);
 
   const studentCert = {
     id: data.certificateId,
@@ -72,9 +72,9 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     createdAt: serverTimestamp(),
   };
 
-  await setDoc(doc(db, "students", data.studentId, "certificates", data.certificateId), studentCert);
+  await setDoc(doc(getVitDb(), "students", data.studentId, "certificates", data.certificateId), studentCert);
 
-  const studentRef = doc(db, "students", data.studentId);
+  const studentRef = doc(getVitDb(), "students", data.studentId);
   await updateDoc(studentRef, {
     "stats.certificates": increment(1),
     updatedAt: serverTimestamp(),

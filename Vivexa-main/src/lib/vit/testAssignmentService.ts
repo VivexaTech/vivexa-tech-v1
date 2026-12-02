@@ -10,7 +10,7 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { InstituteTest, TestAssignType } from "@/types/test";
 
 export type AssignTestInput = {
@@ -27,7 +27,7 @@ async function resolveStudentIds(input: AssignTestInput): Promise<string[]> {
 
   if (input.assignType === "batch" || input.batchIds?.length) {
     for (const batchId of input.batchIds || []) {
-      const batchSnap = await getDoc(doc(db, "batches", batchId));
+      const batchSnap = await getDoc(doc(getVitDb(), "batches", batchId));
       if (batchSnap.exists()) {
         const list: string[] = batchSnap.data().studentIds || [];
         list.forEach((id) => ids.add(id));
@@ -38,10 +38,10 @@ async function resolveStudentIds(input: AssignTestInput): Promise<string[]> {
   if (input.assignType === "course" || input.courseIds?.length) {
     for (const courseId of input.courseIds || []) {
       const studentsSnap = await getDocs(
-        query(collection(db, "students"), where("courseId", "==", courseId))
+        query(collection(getVitDb(), "students"), where("courseId", "==", courseId))
       );
       studentsSnap.forEach((d) => ids.add(d.id));
-      const enrolledSnap = await getDocs(collection(db, "students"));
+      const enrolledSnap = await getDocs(collection(getVitDb(), "students"));
       enrolledSnap.forEach((d) => {
         const data = d.data();
         const courses = data.enrolledCourses as { courseId?: string }[] | undefined;
@@ -88,7 +88,7 @@ export async function assignTestToStudents(input: AssignTestInput): Promise<{
   assignedCount: number;
   studentIds: string[];
 }> {
-  const testRef = doc(db, "institute_tests", input.testId);
+  const testRef = doc(getVitDb(), "institute_tests", input.testId);
   const testSnap = await getDoc(testRef);
   if (!testSnap.exists()) throw new Error("Test not found.");
   const test = { id: testSnap.id, testId: testSnap.id, ...testSnap.data() } as InstituteTest;
@@ -100,13 +100,13 @@ export async function assignTestToStudents(input: AssignTestInput): Promise<{
   const studentIds = await resolveStudentIds(input);
   if (!studentIds.length) throw new Error("No students matched this assignment.");
 
-  const batch = writeBatch(db);
+  const batch = writeBatch(getVitDb());
   const payload = buildStudentTestPayload(test, input.dueDate);
 
   studentIds.forEach((studentId) => {
-    batch.set(doc(db, "students", studentId, "tests", input.testId), payload, { merge: true });
+    batch.set(doc(getVitDb(), "students", studentId, "tests", input.testId), payload, { merge: true });
     batch.set(
-      doc(db, "test_attempts", `${input.testId}_${studentId}`),
+      doc(getVitDb(), "test_attempts", `${input.testId}_${studentId}`),
       {
         testId: input.testId,
         studentId,
@@ -122,7 +122,7 @@ export async function assignTestToStudents(input: AssignTestInput): Promise<{
   });
 
   const assignmentId = `${input.testId}_${Date.now()}`;
-  batch.set(doc(db, "test_assignments", assignmentId), {
+  batch.set(doc(getVitDb(), "test_assignments", assignmentId), {
     testId: input.testId,
     title: test.title,
     courseId: test.courseId || null,
@@ -143,7 +143,7 @@ export function subscribeToTestAttempts(
   testId: string,
   cb: (attempts: import("@/types/test").TestAttemptRecord[]) => void
 ) {
-  return onSnapshot(query(collection(db, "test_attempts"), where("testId", "==", testId)), (snap) => {
+  return onSnapshot(query(collection(getVitDb(), "test_attempts"), where("testId", "==", testId)), (snap) => {
     cb(
       snap.docs.map((d) => ({
         id: d.id,

@@ -6,13 +6,13 @@ import {
   updateDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { LeaveRequest, LeaveStatus } from "@/types/erp";
 
 export function subscribeToLeaveRequests(
   callback: (items: LeaveRequest[]) => void
 ): Unsubscribe {
-  return onSnapshot(collection(db, "leave_requests"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "leave_requests"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as LeaveRequest));
     list.sort((a, b) => {
       const ta = (a.createdAt as { toDate?: () => Date })?.toDate?.()?.getTime() ?? 0;
@@ -28,7 +28,7 @@ export async function updateLeaveStatus(
   status: LeaveStatus,
   adminNote?: string
 ) {
-  await updateDoc(doc(db, "leave_requests", id), {
+  await updateDoc(doc(getVitDb(), "leave_requests", id), {
     status,
     adminNote: adminNote || null,
     updatedAt: serverTimestamp(),

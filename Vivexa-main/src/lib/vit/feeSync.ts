@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export type StudentFeeRecord = {
   studentId: string;
@@ -42,7 +42,7 @@ export async function syncStudentFeeMirror(fee: StudentFeeRecord): Promise<void>
   const studentId = fee.studentId;
   if (!studentId) return;
 
-  const studentRef = doc(db, "students", studentId);
+  const studentRef = doc(getVitDb(), "students", studentId);
   const studentSnap = await getDoc(studentRef);
   if (!studentSnap.exists()) return;
 
@@ -50,7 +50,7 @@ export async function syncStudentFeeMirror(fee: StudentFeeRecord): Promise<void>
   const dueDate = fee.nextDueDate || fee.dueDate || "";
 
   await setDoc(
-    doc(db, "students", studentId, "fees", "current"),
+    doc(getVitDb(), "students", studentId, "fees", "current"),
     {
       totalFee: Number(fee.totalFee) || 0,
       paidAmount: Number(fee.paidAmount) || 0,
@@ -73,7 +73,7 @@ export async function syncStudentFeeMirror(fee: StudentFeeRecord): Promise<void>
 }
 
 export async function syncStudentFeeMirrorById(studentId: string): Promise<void> {
-  const feeSnap = await getDoc(doc(db, "student_fees", studentId));
+  const feeSnap = await getDoc(doc(getVitDb(), "student_fees", studentId));
   if (!feeSnap.exists()) return;
   await syncStudentFeeMirror({ studentId, ...feeSnap.data() } as StudentFeeRecord);
 }

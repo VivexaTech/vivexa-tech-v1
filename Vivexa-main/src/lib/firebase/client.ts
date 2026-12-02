@@ -81,17 +81,3 @@ export function getClientDb(): Firestore {
   }
   return _db;
 }
-
-/** @deprecated Prefer getClientAuth() for lazy init */
-export const auth = new Proxy({} as Auth, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getClientAuth(), prop, receiver);
-  },
-});
-
-/** @deprecated Prefer getClientDb() for lazy init */
-export const db = new Proxy({} as Firestore, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getClientDb(), prop, receiver);
-  },
-});

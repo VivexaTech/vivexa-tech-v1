@@ -8,7 +8,7 @@ import Pagination, { usePagination } from "@/components/ui/Pagination";
 import Link from "next/link";
 import { Search, UserPlus, Edit2, Trash2, KeyRound, Ban, CheckCircle } from "lucide-react";
 import { collection, doc, onSnapshot, updateDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useAuth } from "@/context/vit/AuthContext";
 import { useToast } from "@/context/vit/ToastContext";
 import { usePermissions } from "@/hooks/vit/usePermissions";
@@ -38,7 +38,7 @@ export default function StudentsPage() {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "students"), (snap) => {
+    const unsub = onSnapshot(collection(getVitDb(), "students"), (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Student));
       list.sort((a, b) => (b.joinDate || "").localeCompare(a.joinDate || ""));
       setStudents(list);
@@ -71,7 +71,7 @@ export default function StudentsPage() {
     if (!editStudent) return;
     setSaving(true);
     try {
-      await updateDoc(doc(db, "students", editStudent.id), {
+      await updateDoc(doc(getVitDb(), "students", editStudent.id), {
         fullName: data.fullName.trim(),
         parentName: data.parentName.trim() || null,
         email: data.email.trim().toLowerCase(),
@@ -146,7 +146,7 @@ export default function StudentsPage() {
   const toggleStatus = async (student: Student) => {
     const newStatus = student.status === "Active" ? "Suspended" : "Active";
     try {
-      await updateDoc(doc(db, "students", student.id), { status: newStatus });
+      await updateDoc(doc(getVitDb(), "students", student.id), { status: newStatus });
       await adminApi.setStudentStatus(student.id, newStatus, newStatus !== "Active");
       showToast("success", `Student ${newStatus === "Active" ? "activated" : "suspended"}.`);
     } catch {

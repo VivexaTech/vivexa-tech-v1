@@ -12,7 +12,7 @@ import { btnPrimary, inputClass, labelClass } from "@/lib/vit/theme";
 import { CalendarCheck } from "lucide-react";
 import type { AttendanceEntry, AttendanceRecord, AttendanceStatus, Batch } from "@/types/erp";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export default function AttendancePage() {
   const { user } = useAuth();
@@ -68,7 +68,7 @@ export default function AttendancePage() {
 
       const list: AttendanceEntry[] = [];
       for (const sid of selectedBatch.studentIds ?? []) {
-        const snap = await getDoc(doc(db, "students", sid));
+        const snap = await getDoc(doc(getVitDb(), "students", sid));
         list.push({
           studentId: sid,
           studentName: snap.exists() ? snap.data().fullName || sid : sid,

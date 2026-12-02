@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { subscribeToSettings, DEFAULT_SETTINGS } from "@/lib/vit/settingsService";
 import { generateReceiptId } from "@/lib/vit/firebaseUtils";
 import { buildReceiptHtml } from "@/lib/vit/receiptTemplate";
@@ -35,12 +35,12 @@ export default function StudentFeeDetails() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const feeDoc = await getDoc(doc(db, "student_fees", studentId));
+        const feeDoc = await getDoc(doc(getVitDb(), "student_fees", studentId));
         if (feeDoc.exists()) {
           setFeeRecord(feeDoc.data());
         }
 
-        const studentDoc = await getDoc(doc(db, "students", studentId));
+        const studentDoc = await getDoc(doc(getVitDb(), "students", studentId));
         if (studentDoc.exists()) {
           setStudentDetails(studentDoc.data());
         }

@@ -21,7 +21,7 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useRouter } from "next/navigation";
 import { btnPrimary, inputClass, labelClass } from "@/lib/vit/theme";
 import { checkCertificateEligibility, type CertificateEligibility } from "@/lib/vit/certificateEligibility";
@@ -143,11 +143,11 @@ export default function CertificateGeneratorPage() {
       const sid = studentIdInput.trim();
       let student: FetchedStudent | null = null;
 
-      const studentSnap = await getDoc(doc(db, "students", sid));
+      const studentSnap = await getDoc(doc(getVitDb(), "students", sid));
       if (studentSnap.exists()) {
         student = { id: studentSnap.id, ...studentSnap.data() } as FetchedStudent;
       } else {
-        const q = query(collection(db, "admissions"), where("studentId", "==", sid));
+        const q = query(collection(getVitDb(), "admissions"), where("studentId", "==", sid));
         const querySnapshot = await getDocs(q);
         if (querySnapshot.empty) {
           setFetchError("Student ID not found in database.");
@@ -167,7 +167,7 @@ export default function CertificateGeneratorPage() {
       setEligibility(elig);
 
       const currentYear = new Date().getFullYear();
-      const certsRef = collection(db, "certificates");
+      const certsRef = collection(getVitDb(), "certificates");
 
       const certQuery = query(
         certsRef,

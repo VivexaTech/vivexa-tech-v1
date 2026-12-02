@@ -7,13 +7,13 @@ import {
   setDoc,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { QuestionBankEntry, TestQuestion } from "@/types/test";
 
 const COLLECTION = "question_bank";
 
 export async function getAllQuestionBankEntries(): Promise<QuestionBankEntry[]> {
-  const snap = await getDocs(collection(db, COLLECTION));
+  const snap = await getDocs(collection(getVitDb(), COLLECTION));
   return snap.docs.map(
     (d) =>
       ({
@@ -25,7 +25,7 @@ export async function getAllQuestionBankEntries(): Promise<QuestionBankEntry[]> 
 }
 
 export async function getQuestionBankEntry(questionId: string): Promise<QuestionBankEntry | null> {
-  const snap = await getDoc(doc(db, COLLECTION, questionId));
+  const snap = await getDoc(doc(getVitDb(), COLLECTION, questionId));
   if (!snap.exists()) return null;
   return { id: snap.id, questionId: snap.id, ...snap.data() } as QuestionBankEntry;
 }
@@ -53,7 +53,7 @@ export async function upsertQuestionBankEntry(
   testId: string,
   meta?: { subject?: string; courseId?: string }
 ): Promise<void> {
-  const ref = doc(db, COLLECTION, question.id);
+  const ref = doc(getVitDb(), COLLECTION, question.id);
   const existing = await getDoc(ref);
   const prevTests = existing.exists() ? (existing.data().usedInTests as string[] | undefined) ?? [] : [];
   const usedInTests = Array.from(new Set([...prevTests, testId]));
@@ -86,10 +86,10 @@ export async function batchUpsertQuestionBank(
 
   for (let i = 0; i < items.length; i += chunkSize) {
     const chunk = items.slice(i, i + chunkSize);
-    const batch = writeBatch(db);
+    const batch = writeBatch(getVitDb());
 
     for (const item of chunk) {
-      const ref = doc(db, COLLECTION, item.question.id);
+      const ref = doc(getVitDb(), COLLECTION, item.question.id);
       const existing = await getDoc(ref);
       const prevTests = existing.exists()
         ? ((existing.data().usedInTests as string[] | undefined) ?? [])
@@ -123,5 +123,5 @@ export async function batchUpsertQuestionBank(
 
 export async function deleteQuestionBankEntry(questionId: string): Promise<void> {
   const { deleteDoc } = await import("firebase/firestore");
-  await deleteDoc(doc(db, COLLECTION, questionId));
+  await deleteDoc(doc(getVitDb(), COLLECTION, questionId));
 }

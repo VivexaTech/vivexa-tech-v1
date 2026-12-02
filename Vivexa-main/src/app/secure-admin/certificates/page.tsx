@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import PageTransition from "@/components/admin/PageTransition";
 import { Search, Plus, Trash2, Eye, Download, Printer, X } from "lucide-react";
 import { collection, getDocs, deleteDoc, doc, query, orderBy } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useAuth } from "@/context/vit/AuthContext";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/context/vit/ToastContext";
@@ -33,7 +33,7 @@ export default function CertificatesPage() {
 
   const fetchCertificates = async () => {
     try {
-      const q = query(collection(db, "certificates"), orderBy("createdAt", "desc"));
+      const q = query(collection(getVitDb(), "certificates"), orderBy("createdAt", "desc"));
       const querySnapshot = await getDocs(q);
       const data = querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() } as CertificateRow));
       setCertificates(data);
@@ -50,7 +50,7 @@ export default function CertificatesPage() {
 
   const handleDelete = async (id: string) => {
     if (!window.confirm("Are you sure you want to delete this certificate?")) return;
-    await deleteDoc(doc(db, "certificates", id));
+    await deleteDoc(doc(getVitDb(), "certificates", id));
     fetchCertificates();
   };
 

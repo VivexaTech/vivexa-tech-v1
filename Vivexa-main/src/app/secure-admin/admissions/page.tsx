@@ -6,7 +6,7 @@ import PageTransition from "@/components/admin/PageTransition";
 import { Search, Plus, Trash2, X, Pencil } from "lucide-react";
 import InquiryDocUpload from "@/components/admin/inquiries/InquiryDocUpload";
 import { collection, getDocs, deleteDoc, doc, query, orderBy } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useAuth } from "@/context/vit/AuthContext";
 import { useToast } from "@/context/vit/ToastContext";
 import { adminApi } from "@/lib/vit/adminApi";
@@ -83,11 +83,11 @@ function AdmissionsPageInner() {
 
   const fetchAdmissions = async () => {
     try {
-      const q = query(collection(db, "admissions"), orderBy("createdAt", "desc"));
+      const q = query(collection(getVitDb(), "admissions"), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
       setAdmissions(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch {
-      const snap = await getDocs(collection(db, "admissions"));
+      const snap = await getDocs(collection(getVitDb(), "admissions"));
       setAdmissions(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } finally {
       setLoading(false);
@@ -400,7 +400,7 @@ function AdmissionsPageInner() {
 
   const handleDelete = async (id: string) => {
     if (!window.confirm("Delete this admission log? (Student account will not be deleted.)")) return;
-    await deleteDoc(doc(db, "admissions", id));
+    await deleteDoc(doc(getVitDb(), "admissions", id));
     fetchAdmissions();
   };
 

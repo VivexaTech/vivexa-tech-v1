@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, User, signOut as firebaseSignOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { auth, db, getVitAuth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
+import { getVitAuth, getVitDb, isVitFirebaseConfigured } from "@/lib/vit/firebase";
 import { logAudit } from "@/lib/vit/auditService";
 import { normalizeRole } from "@/lib/vit/rbac";
 import type { UserRole } from "@/types/rbac";
@@ -34,7 +34,7 @@ const AuthContext = createContext<AuthContextType>({
 async function loadAdminProfile(currentUser: User): Promise<CustomUser | null> {
   if (!currentUser.email) return null;
 
-  const q = query(collection(db, "users"), where("email", "==", currentUser.email));
+  const q = query(collection(getVitDb(), "users"), where("email", "==", currentUser.email));
   const querySnapshot = await getDocs(q);
 
   if (querySnapshot.empty) return null;
@@ -120,7 +120,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       if (!isVitFirebaseConfigured()) return;
       await logAudit(user, "logout");
-      await firebaseSignOut(auth);
+      await firebaseSignOut(getVitAuth());
       setUser(null);
     } catch (error) {
       console.error("Failed to log out", error);

@@ -16,7 +16,7 @@ import type { Batch } from "@/types/erp";
 import { WEEK_DAYS } from "@/types/erp";
 import type { Course } from "@/types/course";
 import { arrayUnion, collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 const emptyForm = (): Partial<Batch> => ({
   name: "",
@@ -48,10 +48,10 @@ export default function BatchesPage() {
     const unsubs = [
       subscribeToBatches((b) => { setBatches(b); setLoading(false); }),
       subscribeToCourses(setCourses),
-      onSnapshot(collection(db, "students"), (snap) => {
+      onSnapshot(collection(getVitDb(), "students"), (snap) => {
         setStudents(snap.docs.map((d) => ({ id: d.id, fullName: d.data().fullName || d.id })));
       }),
-      onSnapshot(collection(db, "users"), (snap) => {
+      onSnapshot(collection(getVitDb(), "users"), (snap) => {
         setTrainers(
           snap.docs
             .filter((d) => {
@@ -97,7 +97,7 @@ export default function BatchesPage() {
         { isNew: !modal.id }
       );
       if (modal.trainerId) {
-        await updateDoc(doc(db, "users", modal.trainerId), {
+        await updateDoc(doc(getVitDb(), "users", modal.trainerId), {
           assignedBatchIds: arrayUnion(savedId),
         });
       }

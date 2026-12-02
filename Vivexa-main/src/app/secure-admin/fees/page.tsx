@@ -5,7 +5,7 @@ import PageTransition from "@/components/admin/PageTransition";
 import StatCard from "@/components/admin/StatCard";
 import { Search, Plus, Edit2, Trash2, X, CheckCircle, Wallet, CreditCard, Banknote, Users, Eye } from "lucide-react";
 import { collection, getDocs, deleteDoc, doc, setDoc, query, orderBy, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import Link from "next/link";
 import { useAuth } from "@/context/vit/AuthContext";
 import {
@@ -72,7 +72,7 @@ export default function FeeManagementPage() {
 
   const fetchFeeRecords = async () => {
     try {
-      const q = query(collection(db, "student_fees"), orderBy("createdAt", "desc"));
+      const q = query(collection(getVitDb(), "student_fees"), orderBy("createdAt", "desc"));
       const querySnapshot = await getDocs(q);
       const data = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setFeeRecords(data);
@@ -138,11 +138,11 @@ export default function FeeManagementPage() {
     setFetchedStudent(null);
     
     try {
-      const docRef = doc(db, "students", studentIdInput.trim());
+      const docRef = doc(getVitDb(), "students", studentIdInput.trim());
       const docSnap = await getDoc(docRef);
       
       if (docSnap.exists()) {
-        const existingFeeRef = doc(db, "student_fees", studentIdInput.trim());
+        const existingFeeRef = doc(getVitDb(), "student_fees", studentIdInput.trim());
         const existingFeeSnap = await getDoc(existingFeeRef);
         
         if (existingFeeSnap.exists()) {
@@ -209,7 +209,7 @@ export default function FeeManagementPage() {
     };
 
     try {
-      await setDoc(doc(db, "student_fees", fetchedStudent.studentId), data);
+      await setDoc(doc(getVitDb(), "student_fees", fetchedStudent.studentId), data);
       await syncStudentFeeMirror({
         studentId: fetchedStudent.studentId,
         studentName: fetchedStudent.fullName,
@@ -263,7 +263,7 @@ export default function FeeManagementPage() {
     };
 
     try {
-      const docRef = doc(db, "student_fees", currentRecord.id);
+      const docRef = doc(getVitDb(), "student_fees", currentRecord.id);
       const updatedInstallments = [...(currentRecord.installments || []), newInstallment];
       const updates = {
         paidAmount: newPaidAmount,
@@ -303,7 +303,7 @@ export default function FeeManagementPage() {
       try {
         const receiptNo = await generateReceiptId();
         const studentSnapForReceipt = await getDoc(
-          doc(db, "students", currentRecord.studentId || currentRecord.id)
+          doc(getVitDb(), "students", currentRecord.studentId || currentRecord.id)
         );
         const studentDataForReceipt = studentSnapForReceipt.data() || {};
         const discount = Number(currentRecord.discount || 0);
@@ -340,7 +340,7 @@ export default function FeeManagementPage() {
         }, { includePrintButton: false });
 
         try {
-          await setDoc(doc(db, "receipts", receiptNo), {
+          await setDoc(doc(getVitDb(), "receipts", receiptNo), {
             receiptNo,
             studentId: currentRecord.studentId || currentRecord.id,
             studentName: currentRecord.studentName,
@@ -400,7 +400,7 @@ export default function FeeManagementPage() {
 
   const handleDelete = async (id: string) => {
     if (window.confirm("Are you sure you want to delete this fee record? This will permanently remove all payment history for this student.")) {
-      await deleteDoc(doc(db, "student_fees", id));
+      await deleteDoc(doc(getVitDb(), "student_fees", id));
       fetchFeeRecords();
     }
   };

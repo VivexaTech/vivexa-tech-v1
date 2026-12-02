@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
+import { getVitAuth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
@@ -32,7 +32,7 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(getVitAuth(), email, password);
       router.push("/secure-admin");
     } catch {
       setError("Invalid credentials. Please try again.");

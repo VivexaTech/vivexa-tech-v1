@@ -7,11 +7,11 @@ import {
   setDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { MaterialType, StudyMaterial } from "@/types/erp";
 
 export function subscribeToMaterials(callback: (items: StudyMaterial[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, "study_materials"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "study_materials"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as StudyMaterial));
     callback(list);
   });
@@ -23,7 +23,7 @@ export async function upsertMaterial(
   const id = material.id || `MAT-${Date.now()}`;
   const isNew = !material.id;
   await setDoc(
-    doc(db, "study_materials", id),
+    doc(getVitDb(), "study_materials", id),
     {
       title: material.title,
       courseId: material.courseId,
@@ -41,7 +41,7 @@ export async function upsertMaterial(
 }
 
 export async function deleteMaterial(id: string) {
-  await deleteDoc(doc(db, "study_materials", id));
+  await deleteDoc(doc(getVitDb(), "study_materials", id));
 }
 
 export const MATERIAL_TYPES: MaterialType[] = ["pdf", "doc", "ppt", "zip", "image", "video", "link"];

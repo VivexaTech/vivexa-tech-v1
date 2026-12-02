@@ -12,7 +12,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type {
   FollowUpEntry,
   Inquiry,
@@ -71,8 +71,8 @@ function mapInquiry(id: string, data: Record<string, unknown>): Inquiry {
 
 export async function generateInquiryId(): Promise<string> {
   const year = new Date().getFullYear().toString();
-  const counterRef = doc(db, "metadata", `inquiry_counter_${year}`);
-  const next = await runTransaction(db, async (tx) => {
+  const counterRef = doc(getVitDb(), "metadata", `inquiry_counter_${year}`);
+  const next = await runTransaction(getVitDb(), async (tx) => {
     const snap = await tx.get(counterRef);
     const count = (snap.exists() ? snap.data()?.count || 0 : 0) + 1;
     tx.set(counterRef, { count, year: Number(year) }, { merge: true });
@@ -148,7 +148,7 @@ export function subscribeToInquiries(
   };
 
   const unsubCrm = onSnapshot(
-    collection(db, INQUIRIES_COLLECTION),
+    collection(getVitDb(), INQUIRIES_COLLECTION),
     (snap) => {
       crm = snap.docs.map((d) => mapInquiry(d.id, d.data() as Record<string, unknown>));
       emit();
@@ -157,7 +157,7 @@ export function subscribeToInquiries(
   );
 
   const unsubApp = onSnapshot(
-    collection(db, "course_enquiries"),
+    collection(getVitDb(), "course_enquiries"),
     (snap) => {
       app = snap.docs.map((d) => mapAppEnquiry(d.id, d.data() as Record<string, unknown>));
       emit();
@@ -176,7 +176,7 @@ export function subscribeToInquiries(
 }
 
 export async function getInquiryById(id: string): Promise<Inquiry | null> {
-  const snap = await getDoc(doc(db, INQUIRIES_COLLECTION, id));
+  const snap = await getDoc(doc(getVitDb(), INQUIRIES_COLLECTION, id));
   if (!snap.exists()) return null;
   return mapInquiry(snap.id, snap.data() as Record<string, unknown>);
 }
@@ -185,7 +185,7 @@ export async function findInquiriesByPhone(phone: string): Promise<Inquiry[]> {
   const normalized = phone.replace(/\D/g, "").slice(-10);
   if (normalized.length < 10) return [];
   const snap = await getDocs(
-    query(collection(db, INQUIRIES_COLLECTION), where("phoneNormalized", "==", normalized))
+    query(collection(getVitDb(), INQUIRIES_COLLECTION), where("phoneNormalized", "==", normalized))
   );
   return snap.docs.map((d) => mapInquiry(d.id, d.data() as Record<string, unknown>));
 }
@@ -196,7 +196,7 @@ export async function createInquiry(
 ): Promise<{ id: string; inquiryId: string }> {
   const inquiryId = await generateInquiryId();
   const phoneNormalized = input.phone.replace(/\D/g, "").slice(-10);
-  const ref = await addDoc(collection(db, INQUIRIES_COLLECTION), {
+  const ref = await addDoc(collection(getVitDb(), INQUIRIES_COLLECTION), {
     inquiryId,
     fullName: input.fullName.trim(),
     age: input.age ?? null,
@@ -251,7 +251,7 @@ export async function updateInquiry(
             ? "contacted"
             : "pending";
     }
-    await updateDoc(doc(db, "course_enquiries", appId), payload);
+    await updateDoc(doc(getVitDb(), "course_enquiries", appId), payload);
     return;
   }
 
@@ -290,7 +290,7 @@ export async function updateInquiry(
     payload.phoneNormalized = input.phone.replace(/\D/g, "").slice(-10);
   }
 
-  await updateDoc(doc(db, INQUIRIES_COLLECTION, id), payload);
+  await updateDoc(doc(getVitDb(), INQUIRIES_COLLECTION, id), payload);
 }
 
 function appEnquiryRawId(id: string): string | null {
@@ -306,14 +306,14 @@ export async function updateInquiryStatus(id: string, status: InquiryStatus): Pr
         : status === "Contacted" || status === "Follow Up" || status === "Interested"
           ? "contacted"
           : "pending";
-    await updateDoc(doc(db, "course_enquiries", appId), {
+    await updateDoc(doc(getVitDb(), "course_enquiries", appId), {
       status: appStatus,
       crmStatus: status,
       updatedAt: serverTimestamp(),
     });
     return;
   }
-  await updateDoc(doc(db, INQUIRIES_COLLECTION, id), {
+  await updateDoc(doc(getVitDb(), INQUIRIES_COLLECTION, id), {
     status,
     updatedAt: serverTimestamp(),
   });
@@ -332,7 +332,7 @@ export async function addFollowUp(
 ): Promise<void> {
   if (inquiryId.startsWith("app_")) {
     const appId = inquiryId.slice(4);
-    await updateDoc(doc(db, "course_enquiries", appId), {
+    await updateDoc(doc(getVitDb(), "course_enquiries", appId), {
       status: "contacted",
       crmStatus: entry.status || "Follow Up",
       lastNote: entry.note.trim(),
@@ -342,7 +342,7 @@ export async function addFollowUp(
     return;
   }
 
-  const ref = doc(db, INQUIRIES_COLLECTION, inquiryId);
+  const ref = doc(getVitDb(), INQUIRIES_COLLECTION, inquiryId);
   const snap = await getDoc(ref);
   if (!snap.exists()) throw new Error("Inquiry not found");
 
@@ -384,7 +384,7 @@ export async function markInquiryAdmissionConfirmed(
   admissionId: string
 ): Promise<void> {
   if (inquiryId.startsWith("app_")) {
-    await updateDoc(doc(db, "course_enquiries", inquiryId.slice(4)), {
+    await updateDoc(doc(getVitDb(), "course_enquiries", inquiryId.slice(4)), {
       status: "converted",
       crmStatus: "Admission Confirmed",
       admissionId,
@@ -393,7 +393,7 @@ export async function markInquiryAdmissionConfirmed(
     });
     return;
   }
-  await updateDoc(doc(db, INQUIRIES_COLLECTION, inquiryId), {
+  await updateDoc(doc(getVitDb(), INQUIRIES_COLLECTION, inquiryId), {
     status: "Admission Confirmed",
     admissionId,
     convertedAt: new Date().toISOString(),

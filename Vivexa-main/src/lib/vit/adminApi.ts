@@ -1,7 +1,7 @@
-import { auth } from "@/lib/vit/firebase";
+import { getVitAuth } from "@/lib/vit/firebase";
 
 async function getIdToken(): Promise<string> {
-  const user = auth.currentUser;
+  const user = getVitAuth().currentUser;
   if (!user) throw new Error("Not authenticated");
   return user.getIdToken();
 }

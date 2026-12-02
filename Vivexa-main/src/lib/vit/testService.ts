@@ -8,12 +8,12 @@ import {
   writeBatch,
   arrayUnion,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { InstituteTest, TestQuestion, TestQuestionCsvRow } from "@/types/test";
 import { csvRowToQuestion, type CsvImportResult } from "@/lib/vit/testCsv";
 
 export async function getTest(testId: string): Promise<InstituteTest | null> {
-  const snap = await getDoc(doc(db, "institute_tests", testId));
+  const snap = await getDoc(doc(getVitDb(), "institute_tests", testId));
   if (!snap.exists()) return null;
   return { id: snap.id, testId: snap.id, ...snap.data() } as InstituteTest;
 }
@@ -26,7 +26,7 @@ export async function saveTest(test: Partial<InstituteTest> & { testId: string }
   const subject = test.subject?.trim() || null;
 
   await setDoc(
-    doc(db, "institute_tests", id),
+    doc(getVitDb(), "institute_tests", id),
     {
       testId: id,
       title: test.title?.trim(),
@@ -48,10 +48,10 @@ export async function saveTest(test: Partial<InstituteTest> & { testId: string }
   );
 
   if (questions.length) {
-    const bankBatch = writeBatch(db);
+    const bankBatch = writeBatch(getVitDb());
     for (const q of questions) {
       bankBatch.set(
-        doc(db, "question_bank", q.id),
+        doc(getVitDb(), "question_bank", q.id),
         {
           questionId: q.id,
           question: q.question,
@@ -72,7 +72,7 @@ export async function saveTest(test: Partial<InstituteTest> & { testId: string }
 
 export async function updateTestQuestions(testId: string, questions: TestQuestion[]): Promise<void> {
   const totalMarks = questions.reduce((s, q) => s + (q.marks ?? 1), 0);
-  await updateDoc(doc(db, "institute_tests", testId), {
+  await updateDoc(doc(getVitDb(), "institute_tests", testId), {
     questions,
     totalMarks,
     updatedAt: serverTimestamp(),
@@ -80,7 +80,7 @@ export async function updateTestQuestions(testId: string, questions: TestQuestio
 }
 
 export async function deleteTest(testId: string): Promise<void> {
-  await deleteDoc(doc(db, "institute_tests", testId));
+  await deleteDoc(doc(getVitDb(), "institute_tests", testId));
 }
 
 function mergeQuestionsIntoTest(
@@ -157,7 +157,7 @@ export async function importQuestionsFromCsv(
     const { testTitle, questions: incomingQuestions } = grouped.get(testId)!;
 
     try {
-      const ref = doc(db, "institute_tests", testId);
+      const ref = doc(getVitDb(), "institute_tests", testId);
       const existingSnap = await getDoc(ref);
       const existingData = existingSnap.exists() ? (existingSnap.data() as InstituteTest) : null;
       const existingQuestions = existingData?.questions ?? [];
@@ -187,9 +187,9 @@ export async function importQuestionsFromCsv(
       if (existingSnap.exists()) result.testsUpdated += 1;
       else result.testsCreated += 1;
 
-      const bankBatch = writeBatch(db);
+      const bankBatch = writeBatch(getVitDb());
       for (const q of incomingQuestions) {
-        const bankRef = doc(db, "question_bank", q.id);
+        const bankRef = doc(getVitDb(), "question_bank", q.id);
         bankBatch.set(
           bankRef,
           {

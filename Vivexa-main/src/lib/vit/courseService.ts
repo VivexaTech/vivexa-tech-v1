@@ -12,7 +12,7 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { generateCourseId } from "@/lib/vit/firebaseUtils";
 import type { Course, CourseFormValues, CourseStatus } from "@/types/course";
 import type { CsvImportResult } from "@/lib/vit/courseCsv";
@@ -32,7 +32,7 @@ export function subscribeToCourses(
   onError?: (error: Error) => void
 ) {
   return onSnapshot(
-    collection(db, COLLECTION),
+    collection(getVitDb(), COLLECTION),
     (snap) => {
       const list = snap.docs
         .map((d) => mapDoc(d.id, d.data() as Record<string, unknown>))
@@ -52,7 +52,7 @@ export async function isDuplicateCourseTitle(
   excludeCourseId?: string
 ): Promise<boolean> {
   const titleLower = title.trim().toLowerCase();
-  const q = query(collection(db, COLLECTION), where("titleLower", "==", titleLower));
+  const q = query(collection(getVitDb(), COLLECTION), where("titleLower", "==", titleLower));
   const snap = await getDocs(q);
   return snap.docs.some((d) => d.id !== excludeCourseId && d.data().courseId !== excludeCourseId);
 }
@@ -101,7 +101,7 @@ export async function upsertCourse(
     courseId = await generateCourseId();
   }
 
-  const existing = await getDoc(doc(db, COLLECTION, courseId));
+  const existing = await getDoc(doc(getVitDb(), COLLECTION, courseId));
   const isNew = options?.isNew ?? !existing.exists();
 
   if (isNew && (await isDuplicateCourseTitle(values.title))) {
@@ -112,7 +112,7 @@ export async function upsertCourse(
   }
 
   const payload = buildCoursePayload({ ...values, courseId }, courseId);
-  const ref = doc(db, COLLECTION, courseId);
+  const ref = doc(getVitDb(), COLLECTION, courseId);
 
   if (isNew) {
     await setDoc(ref, {
@@ -158,14 +158,14 @@ export async function importCoursesFromCsv(
 
   for (let i = 0; i < rows.length; i += batchSize) {
     const chunk = rows.slice(i, i + batchSize);
-    const batch = writeBatch(db);
+    const batch = writeBatch(getVitDb());
 
     for (const values of chunk) {
       try {
         const courseId = values.courseId.trim().toUpperCase();
-        const existing = await getDoc(doc(db, COLLECTION, courseId));
+        const existing = await getDoc(doc(getVitDb(), COLLECTION, courseId));
         const payload = buildCoursePayload(values, courseId);
-        const ref = doc(db, COLLECTION, courseId);
+        const ref = doc(getVitDb(), COLLECTION, courseId);
 
         if (existing.exists()) {
           batch.set(
@@ -203,7 +203,7 @@ export async function importCoursesFromCsv(
 }
 
 export async function deleteCourse(courseId: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTION, courseId));
+  await deleteDoc(doc(getVitDb(), COLLECTION, courseId));
 }
 
 export async function toggleCourseStatus(
@@ -211,7 +211,7 @@ export async function toggleCourseStatus(
   currentStatus: CourseStatus
 ): Promise<CourseStatus> {
   const newStatus: CourseStatus = currentStatus === "active" ? "inactive" : "active";
-  await updateDoc(doc(db, COLLECTION, courseId), {
+  await updateDoc(doc(getVitDb(), COLLECTION, courseId), {
     status: newStatus,
     updatedAt: serverTimestamp(),
   });

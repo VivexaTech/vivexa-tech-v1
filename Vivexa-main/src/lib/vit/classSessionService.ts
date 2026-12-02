@@ -9,13 +9,13 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { Batch, ClassSession, ClassSessionStatus } from "@/types/erp";
 
 export function subscribeToClassSessions(
   callback: (sessions: ClassSession[]) => void
 ): Unsubscribe {
-  return onSnapshot(collection(db, "class_sessions"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "class_sessions"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as ClassSession));
     list.sort((a, b) => b.date.localeCompare(a.date));
     callback(list);
@@ -35,7 +35,7 @@ export async function createClassSessionFromBatch(batch: Batch, topic: string, d
     status: "scheduled",
     meetLink: batch.meetLink,
   };
-  await setDoc(doc(db, "class_sessions", id), {
+  await setDoc(doc(getVitDb(), "class_sessions", id), {
     ...session,
     createdAt: serverTimestamp(),
   });
@@ -54,21 +54,21 @@ export async function updateClassSessionStatus(
   };
   if (status === "live") payload.startedAt = serverTimestamp();
   if (status === "completed") payload.endedAt = serverTimestamp();
-  await updateDoc(doc(db, "class_sessions", id), payload);
+  await updateDoc(doc(getVitDb(), "class_sessions", id), payload);
 
-  const snap = await getDoc(doc(db, "class_sessions", id));
+  const snap = await getDoc(doc(getVitDb(), "class_sessions", id));
   if (!snap.exists()) return;
   const data = snap.data() as ClassSession;
 
-  const batchSnap = await getDoc(doc(db, "batches", data.batchId));
+  const batchSnap = await getDoc(doc(getVitDb(), "batches", data.batchId));
   if (!batchSnap.exists()) return;
   const batch = batchSnap.data() as Batch;
   const studentIds = batch.studentIds ?? [];
 
-  const batchWrite = writeBatch(db);
+  const batchWrite = writeBatch(getVitDb());
 
   for (const studentId of studentIds) {
-    const classRef = doc(db, "students", studentId, "classes", id);
+    const classRef = doc(getVitDb(), "students", studentId, "classes", id);
     batchWrite.set(
       classRef,
       {

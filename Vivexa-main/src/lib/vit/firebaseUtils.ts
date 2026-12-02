@@ -1,4 +1,4 @@
-import { db } from "./firebase";
+import { getVitDb } from "./firebase";
 import { doc, runTransaction } from "firebase/firestore";
 
 /**
@@ -7,10 +7,10 @@ import { doc, runTransaction } from "firebase/firestore";
  */
 export const generateCertificateId = async (): Promise<string> => {
   const currentYear = new Date().getFullYear().toString();
-  const counterRef = doc(db, "metadata", `cert_counter_${currentYear}`);
+  const counterRef = doc(getVitDb(), "metadata", `cert_counter_${currentYear}`);
 
   try {
-    const newCount = await runTransaction(db, async (transaction) => {
+    const newCount = await runTransaction(getVitDb(), async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
       
       let count = 1;
@@ -36,10 +36,10 @@ export const generateCertificateId = async (): Promise<string> => {
  */
 export const generateReceiptId = async (): Promise<string> => {
   const currentYear = new Date().getFullYear().toString();
-  const counterRef = doc(db, "metadata", `receipt_counter_${currentYear}`);
+  const counterRef = doc(getVitDb(), "metadata", `receipt_counter_${currentYear}`);
 
   try {
-    const newCount = await runTransaction(db, async (transaction) => {
+    const newCount = await runTransaction(getVitDb(), async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
 
       let count = 1;
@@ -68,10 +68,10 @@ export const generateReceiptId = async (): Promise<string> => {
  * Format: VXC-001, VXC-002
  */
 export const generateCourseId = async (): Promise<string> => {
-  const counterRef = doc(db, "metadata", "global_course_counter");
+  const counterRef = doc(getVitDb(), "metadata", "global_course_counter");
 
   try {
-    const newCount = await runTransaction(db, async (transaction) => {
+    const newCount = await runTransaction(getVitDb(), async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
       let count = 1;
       if (counterDoc.exists()) {
@@ -89,10 +89,10 @@ export const generateCourseId = async (): Promise<string> => {
 };
 
 export const generateStudentId = async (): Promise<string> => {
-  const counterRef = doc(db, "metadata", `global_student_counter`);
+  const counterRef = doc(getVitDb(), "metadata", `global_student_counter`);
 
   try {
-    const newCount = await runTransaction(db, async (transaction) => {
+    const newCount = await runTransaction(getVitDb(), async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
       
       let count = 1;

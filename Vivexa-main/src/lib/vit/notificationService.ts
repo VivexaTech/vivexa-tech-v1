@@ -1,5 +1,5 @@
 import { collection, doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export type StudentNotificationType =
   | "leave_approval"
@@ -35,7 +35,7 @@ function formatTimeLabel(date = new Date()): string {
 }
 
 export async function createStudentNotification(input: CreateNotificationInput): Promise<string> {
-  const ref = doc(collection(db, "students", input.studentId, "notifications"));
+  const ref = doc(collection(getVitDb(), "students", input.studentId, "notifications"));
   await setDoc(ref, {
     type: input.type,
     title: input.title,

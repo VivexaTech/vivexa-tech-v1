@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import PageTransition from "@/components/admin/PageTransition";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { usePermissions } from "@/hooks/vit/usePermissions";
 import type { AuditLogEntry } from "@/types/rbac";
 import { ScrollText } from "lucide-react";
@@ -14,7 +14,7 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = query(collection(db, "audit_logs"), orderBy("createdAt", "desc"), limit(200));
+    const q = query(collection(getVitDb(), "audit_logs"), orderBy("createdAt", "desc"), limit(200));
     return onSnapshot(q, (snap) => {
       setLogs(
         snap.docs.map(

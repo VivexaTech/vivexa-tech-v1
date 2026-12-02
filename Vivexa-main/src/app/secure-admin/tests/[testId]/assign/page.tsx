@@ -11,7 +11,7 @@ import type { TestAssignType } from "@/types/test";
 import { btnPrimaryBlock, btnSecondaryBlock, inputClass, labelClass, pageHeader, selectClass } from "@/lib/vit/theme";
 import { ArrowLeft } from "lucide-react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 
 export default function AssignTestPage() {
   const params = useParams();
@@ -33,7 +33,7 @@ export default function AssignTestPage() {
     if (!testId) return;
     getTest(testId).then(setTest);
     const unsub = subscribeToTestAttempts(testId, setAttempts);
-    const unsubBatches = onSnapshot(collection(db, "batches"), (snap) => {
+    const unsubBatches = onSnapshot(collection(getVitDb(), "batches"), (snap) => {
       setBatches(snap.docs.map((d) => ({ id: d.id, name: d.data().name || d.id })));
     });
     return () => {

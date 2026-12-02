@@ -9,7 +9,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { formatDuration, formatFileSize } from "@/lib/vit/cloudinary";
 import type { Recording } from "@/types/erp";
 
@@ -37,7 +37,7 @@ function studentRecordingPayload(recording: Recording) {
 
 async function syncRecordingToBatchStudents(recording: Recording, recordingId: string) {
   if (!recording.batchId) return;
-  const batchSnap = await getDoc(doc(db, "batches", recording.batchId));
+  const batchSnap = await getDoc(doc(getVitDb(), "batches", recording.batchId));
   if (!batchSnap.exists()) return;
   const studentIds = (batchSnap.data().studentIds as string[]) ?? [];
   if (studentIds.length === 0) return;
@@ -45,29 +45,29 @@ async function syncRecordingToBatchStudents(recording: Recording, recordingId: s
   const payload = studentRecordingPayload(recording);
   for (let i = 0; i < studentIds.length; i += BATCH_WRITE_LIMIT) {
     const chunk = studentIds.slice(i, i + BATCH_WRITE_LIMIT);
-    const batch = writeBatch(db);
+    const batch = writeBatch(getVitDb());
     for (const studentId of chunk) {
-      batch.set(doc(db, "students", studentId, "recordings", recordingId), payload, { merge: true });
+      batch.set(doc(getVitDb(), "students", studentId, "recordings", recordingId), payload, { merge: true });
     }
     await batch.commit();
   }
 }
 
 async function removeRecordingFromBatchStudents(batchId: string, recordingId: string) {
-  const batchSnap = await getDoc(doc(db, "batches", batchId));
+  const batchSnap = await getDoc(doc(getVitDb(), "batches", batchId));
   if (!batchSnap.exists()) return;
   const studentIds = (batchSnap.data().studentIds as string[]) ?? [];
   if (studentIds.length === 0) return;
 
-  const batch = writeBatch(db);
+  const batch = writeBatch(getVitDb());
   for (const studentId of studentIds) {
-    batch.delete(doc(db, "students", studentId, "recordings", recordingId));
+    batch.delete(doc(getVitDb(), "students", studentId, "recordings", recordingId));
   }
   await batch.commit();
 }
 
 export function subscribeToRecordings(callback: (items: Recording[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, "recordings"), (snap) => {
+  return onSnapshot(collection(getVitDb(), "recordings"), (snap) => {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Recording));
     list.sort((a, b) => (b.uploadDate || "").localeCompare(a.uploadDate || ""));
     callback(list);
@@ -91,7 +91,7 @@ export async function upsertRecording(
     ...(recording.id ? {} : { createdAt: serverTimestamp() }),
   });
 
-  await setDoc(doc(db, "recordings", id), docData, { merge: true });
+  await setDoc(doc(getVitDb(), "recordings", id), docData, { merge: true });
 
   if (options?.previousBatchId && options.previousBatchId !== recording.batchId) {
     await removeRecordingFromBatchStudents(options.previousBatchId, id);
@@ -103,7 +103,7 @@ export async function upsertRecording(
 }
 
 export async function deleteRecordingFromFirestore(id: string) {
-  const ref = doc(db, "recordings", id);
+  const ref = doc(getVitDb(), "recordings", id);
   const snap = await getDoc(ref);
   if (!snap.exists()) return null;
   const data = snap.data() as Recording;

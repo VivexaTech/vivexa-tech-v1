@@ -76,7 +76,10 @@ const VIVEXA_ADMIN_APP_NAME = "vivexa-admin";
 
 function getAdminCredentials() {
   const rawProjectId =
-    process.env.VIVEXA_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID;
+    process.env.VIVEXA_FIREBASE_PROJECT_ID ||
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.NEXT_PUBLIC_VIVEXA_FIREBASE_PROJECT_ID ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   const projectId = rawProjectId?.trim().replace(/^["']|["']$/g, "");
   const rawClientEmail =
     process.env.VIVEXA_FIREBASE_CLIENT_EMAIL || process.env.FIREBASE_CLIENT_EMAIL;
@@ -93,7 +96,8 @@ function getAdminCredentials() {
 
   const vitProjectId = (
     process.env.VIT_FIREBASE_PROJECT_ID ||
-    process.env.FIREBASE_ADMIN_PROJECT_ID
+    process.env.FIREBASE_ADMIN_PROJECT_ID ||
+    process.env.NEXT_PUBLIC_VIT_FIREBASE_PROJECT_ID
   )?.trim().replace(/^["']|["']$/g, "");
   if (vitProjectId && vitProjectId === projectId) {
     throw new Error(

@@ -1,5 +1,5 @@
 import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import type { Discount, DiscountInput } from "@/types/marketing";
 
 const COLLECTION = "discounts";
@@ -18,7 +18,7 @@ const clean = (values: DiscountInput) => ({
 });
 
 export function subscribeToDiscounts(onData: (items: Discount[]) => void, onError?: (error: Error) => void) {
-  return onSnapshot(collection(db, COLLECTION), (snap) => {
+  return onSnapshot(collection(getVitDb(), COLLECTION), (snap) => {
     const items = snap.docs.map((item) => ({ id: item.id, ...item.data() } as Discount));
     items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     onData(items);
@@ -26,25 +26,25 @@ export function subscribeToDiscounts(onData: (items: Discount[]) => void, onErro
 }
 
 export async function isDuplicateDiscountCode(code: string, excludeId?: string) {
-  const snap = await getDocs(query(collection(db, COLLECTION), where("code", "==", code.trim().toUpperCase())));
+  const snap = await getDocs(query(collection(getVitDb(), COLLECTION), where("code", "==", code.trim().toUpperCase())));
   return snap.docs.some((item) => item.id !== excludeId);
 }
 
 export async function createDiscount(values: DiscountInput) {
   if (await isDuplicateDiscountCode(values.code)) throw new Error("This discount code already exists.");
   const timestamp = now();
-  return (await addDoc(collection(db, COLLECTION), { ...clean(values), usedCount: 0, createdAt: timestamp, updatedAt: timestamp })).id;
+  return (await addDoc(collection(getVitDb(), COLLECTION), { ...clean(values), usedCount: 0, createdAt: timestamp, updatedAt: timestamp })).id;
 }
 
 export async function updateDiscount(id: string, values: DiscountInput) {
   if (await isDuplicateDiscountCode(values.code, id)) throw new Error("This discount code already exists.");
-  await updateDoc(doc(db, COLLECTION, id), { ...clean(values), updatedAt: now() });
+  await updateDoc(doc(getVitDb(), COLLECTION, id), { ...clean(values), updatedAt: now() });
 }
 
 export async function deleteDiscount(id: string) {
-  await deleteDoc(doc(db, COLLECTION, id));
+  await deleteDoc(doc(getVitDb(), COLLECTION, id));
 }
 
 export async function toggleDiscountActive(id: string, active: boolean) {
-  await updateDoc(doc(db, COLLECTION, id), { active: !active, updatedAt: now() });
+  await updateDoc(doc(getVitDb(), COLLECTION, id), { active: !active, updatedAt: now() });
 }

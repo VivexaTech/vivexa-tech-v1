@@ -5,7 +5,7 @@ import PageTransition from "@/components/admin/PageTransition";
 import CredentialsModal from "@/components/admin/CredentialsModal";
 import { Search, Plus, Trash2, X, Shield, User as UserIcon, KeyRound, RefreshCw } from "lucide-react";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
-import { db } from "@/lib/vit/firebase";
+import { getVitDb } from "@/lib/vit/firebase";
 import { useAuth } from "@/context/vit/AuthContext";
 import { useToast } from "@/context/vit/ToastContext";
 import { adminApi } from "@/lib/vit/adminApi";
@@ -53,11 +53,11 @@ export default function UsersPage() {
 
   const fetchUsers = async () => {
     try {
-      const q = query(collection(db, "users"), orderBy("createdAt", "desc"));
+      const q = query(collection(getVitDb(), "users"), orderBy("createdAt", "desc"));
       const querySnapshot = await getDocs(q);
       setUsersList(querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() } as StaffUser)));
     } catch {
-      const snap = await getDocs(collection(db, "users"));
+      const snap = await getDocs(collection(getVitDb(), "users"));
       setUsersList(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffUser)));
     } finally {
       setLoading(false);
