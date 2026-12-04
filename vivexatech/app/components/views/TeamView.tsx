@@ -135,14 +135,14 @@ export default function TeamView({
             ) : null}
 
             {heads.length > 0 ? (
-              <section className="border-t border-ink/6 bg-white px-4 py-16 md:px-8 md:py-24 lg:px-10">
+              <section className="border-t border-ink/6 bg-white px-4 py-12 md:px-8 md:py-16 lg:px-10">
                 <div className="mx-auto max-w-site">
                   <SectionHeading
                     eyebrow="Department Heads"
                     title="Leadership team"
                     description="The people responsible for operations, technology, and the quality of what ships."
                   />
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {heads.map((employee, index) => (
                       <LeadershipCard
                         key={employee.docId}
@@ -156,14 +156,14 @@ export default function TeamView({
             ) : null}
 
             {executives.length > 0 ? (
-              <section className="bg-background px-4 py-16 md:px-8 md:py-24 lg:px-10">
+              <section className="bg-background px-4 py-12 md:px-8 md:py-16 lg:px-10">
                 <div className="mx-auto max-w-site">
                   <SectionHeading
                     eyebrow="Delivery"
                     title="Executives"
                     description="The operators who keep client work, support, and growth moving."
                   />
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {executives.map((employee, index) => (
                       <ExecutiveCard
                         key={employee.docId}
@@ -177,14 +177,14 @@ export default function TeamView({
             ) : null}
 
             {others.length > 0 ? (
-              <section className="border-t border-ink/6 bg-white px-4 py-16 md:px-8 md:py-24 lg:px-10">
+              <section className="border-t border-ink/6 bg-white px-4 py-12 md:px-8 md:py-16 lg:px-10">
                 <div className="mx-auto max-w-site">
                   <SectionHeading
                     eyebrow="Studio"
                     title="Other team members"
                     description="Everyone else currently active in the company, outside leadership, executives, and internships."
                   />
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {others.map((employee, index) => (
                       <MemberCard
                         key={employee.docId}
@@ -198,14 +198,14 @@ export default function TeamView({
             ) : null}
 
             {interns.length > 0 ? (
-              <section className="bg-background px-4 py-16 md:px-8 md:py-24 lg:px-10">
+              <section className="bg-background px-4 py-12 md:px-8 md:py-16 lg:px-10">
                 <div className="mx-auto max-w-site">
                   <SectionHeading
                     eyebrow="Programme"
                     title="Interns"
                     description="Current and completed internships. Active profiles sit alongside those who have already finished their time with us."
                   />
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {interns.map((employee, index) => (
                       <InternCard
                         key={employee.docId}

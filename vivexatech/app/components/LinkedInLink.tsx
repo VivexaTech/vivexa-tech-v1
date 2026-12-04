@@ -2,15 +2,21 @@ export function LinkedInLink({
   href,
   label,
   tone = "light",
+  size = "default",
 }: {
   href: string;
   label: string;
   tone?: "light" | "dark";
+  size?: "default" | "compact";
 }) {
   const classes =
-    tone === "dark"
-      ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-accent"
-      : "inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/10 bg-white px-4 py-2.5 text-sm font-semibold text-ink transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#0A66C2]/30 hover:bg-[#0A66C2] hover:text-white";
+    size === "compact"
+      ? "inline-flex h-7 items-center gap-1.5 rounded-full border border-ink/10 bg-white px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-[#0A66C2]/30 hover:bg-[#0A66C2] hover:text-white"
+      : tone === "dark"
+        ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-accent"
+        : "inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/10 bg-white px-4 py-2.5 text-sm font-semibold text-ink transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#0A66C2]/30 hover:bg-[#0A66C2] hover:text-white";
+
+  const iconSize = size === "compact" ? "h-3.5 w-3.5 fill-current" : "h-4 w-4 fill-current";
 
   return (
     <a
@@ -21,7 +27,7 @@ export function LinkedInLink({
       aria-label={label}
     >
       <svg
-        className="h-4 w-4 fill-current"
+        className={iconSize}
         viewBox="0 0 24 24"
         aria-hidden="true"
       >
