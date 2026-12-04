@@ -274,6 +274,7 @@ function AdmissionsPageInner() {
           studentId: editingAdmission.studentId,
           fullName,
           parentName: formData.get("parentName") || "",
+          dob: formData.get("dob") || "",
           email: formData.get("email") || "",
           phone,
           qualification: formData.get("qualification") || "",
@@ -330,6 +331,7 @@ function AdmissionsPageInner() {
       const result = await adminApi.createAdmission({
         fullName: formData.get("fullName") as string,
         parentName: formData.get("parentName") as string,
+        dob: (formData.get("dob") as string) || undefined,
         email: formData.get("email") as string,
         phone: formData.get("phone") as string,
         password: autoPassword ? undefined : studentPassword || undefined,
@@ -534,6 +536,16 @@ function AdmissionsPageInner() {
                   <div><label className={labelClass}>Parent Name</label><input name="parentName" className={inputClass} defaultValue={String(editingAdmission?.parentName || editingAdmission?.fatherName || "")} /></div>
                   <div><label className={labelClass}>Personal Email {editingAdmission ? "" : "*"}</label><input name="email" type="email" required={!editingAdmission} className={inputClass} placeholder="student@gmail.com" defaultValue={String(editingAdmission?.email || inquiryPrefill?.email || "")} /></div>
                   <div><label className={labelClass}>Mobile *</label><input name="phone" required className={inputClass} defaultValue={String(editingAdmission?.phone || inquiryPrefill?.phone || "")} /></div>
+                  <div>
+                    <label className={labelClass}>Date of Birth</label>
+                    <input
+                      name="dob"
+                      type="date"
+                      max={new Date().toISOString().slice(0, 10)}
+                      className={inputClass}
+                      defaultValue={String(editingAdmission?.dob || "")}
+                    />
+                  </div>
                   {!editingAdmission && (
                   <div className="md:col-span-2 border border-slate-200 rounded-xl p-4 space-y-3">
                     <p className="text-sm font-medium text-slate-800">Login Password (new students)</p>
@@ -677,20 +689,30 @@ function AdmissionsPageInner() {
                   </div>
                   <div>
                     <label className={labelClass}>Batch label (optional)</label>
-                    <input name="batch" className={inputClass} placeholder="e.g. Morning Combined" />
+                    <input
+                      name="batch"
+                      className={inputClass}
+                      placeholder="e.g. Morning Combined"
+                      defaultValue={String(editingAdmission?.batch || "")}
+                    />
                   </div>
                   <div>
                     <label className={labelClass}>Course Duration</label>
-                    <input name="courseDuration" className={inputClass} placeholder="6 Months" />
+                    <input
+                      name="courseDuration"
+                      className={inputClass}
+                      placeholder="6 Months"
+                      defaultValue={String(editingAdmission?.courseDuration || "")}
+                    />
                   </div>
                 </div>
               </section>
               <section>
                 <h3 className="text-sm font-semibold text-[#6C3CE9] mb-3">Address &amp; Fees</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="md:col-span-2"><label className={labelClass}>Address</label><input name="address" className={inputClass} /></div>
-                  <div><label className={labelClass}>City</label><input name="city" className={inputClass} /></div>
-                  <div><label className={labelClass}>State</label><input name="state" className={inputClass} /></div>
+                  <div className="md:col-span-2"><label className={labelClass}>Address</label><input name="address" className={inputClass} defaultValue={String(editingAdmission?.address || "")} /></div>
+                  <div><label className={labelClass}>City</label><input name="city" className={inputClass} defaultValue={String(editingAdmission?.city || "")} /></div>
+                  <div><label className={labelClass}>State</label><input name="state" className={inputClass} defaultValue={String(editingAdmission?.state || "")} /></div>
                   <div><label className={labelClass}>Admission Date</label><input name="admissionDate" type="date" value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} className={inputClass} /></div>
                   <div><label className={labelClass}>Next Due Date</label><input name="nextDueDate" type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} className={inputClass} /></div>
                   <div>
@@ -808,9 +830,13 @@ function AdmissionsPageInner() {
                       name="notes"
                       className={inputClass}
                       defaultValue={
-                        [inquiryPrefill?.description, inquiryPrefill?.internalNotes]
-                          .filter(Boolean)
-                          .join(" | ") || ""
+                        String(
+                          editingAdmission?.notes ||
+                            [inquiryPrefill?.description, inquiryPrefill?.internalNotes]
+                              .filter(Boolean)
+                              .join(" | ") ||
+                            "",
+                        )
                       }
                     />
                   </div>

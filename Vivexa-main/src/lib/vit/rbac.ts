@@ -1,31 +1,11 @@
 import type { Permission, UserRole } from "@/types/rbac";
 import { ROLES } from "@/types/rbac";
+import {
+  isPrimarySuperAdminEmail,
+  VIT_ALL_PERMISSIONS,
+} from "@/lib/unified-constants";
 
-const ALL_PERMISSIONS: Permission[] = [
-  "dashboard",
-  "manage_users",
-  "manage_students",
-  "manage_courses",
-  "manage_admissions",
-  "manage_fees",
-  "manage_certificates",
-  "manage_tests",
-  "manage_batches",
-  "manage_classes",
-  "manage_attendance",
-  "manage_assignments",
-  "manage_materials",
-  "manage_recordings",
-  "manage_enquiries",
-  "manage_settings",
-  "view_reports",
-  "view_audit_logs",
-  "manage_approvals",
-  "manage_leaves",
-  "manage_discounts",
-  "manage_notices",
-  "manage_banners",
-];
+const ALL_PERMISSIONS: Permission[] = VIT_ALL_PERMISSIONS;
 
 const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   [ROLES.SUPER_ADMIN]: ALL_PERMISSIONS,
@@ -73,19 +53,30 @@ export const APPROVAL_REQUIRED_ACTIONS = [
 
 export type ApprovalRequiredAction = (typeof APPROVAL_REQUIRED_ACTIONS)[number];
 
-export function normalizeRole(role?: string | null): UserRole {
+export function normalizeRole(role?: string | null, email?: string | null): UserRole {
+  if (isPrimarySuperAdminEmail(email)) return ROLES.SUPER_ADMIN;
   if (role === ROLES.SUPER_ADMIN) return ROLES.SUPER_ADMIN;
   if (role === ROLES.TRAINER || role === "Teaching Team") return ROLES.TRAINER;
   return ROLES.ADMIN;
 }
 
-export function hasPermission(role: string | undefined | null, permission: Permission): boolean {
-  const normalized = normalizeRole(role);
+export function hasPermission(
+  role: string | undefined | null,
+  permission: Permission,
+  customPermissions?: Permission[] | null,
+  email?: string | null,
+): boolean {
+  if (isPrimarySuperAdminEmail(email)) return true;
+  const normalized = normalizeRole(role, email);
+  if (normalized === ROLES.SUPER_ADMIN) return true;
+  if (Array.isArray(customPermissions) && customPermissions.length > 0) {
+    return customPermissions.includes(permission);
+  }
   return ROLE_PERMISSIONS[normalized]?.includes(permission) ?? false;
 }
 
-export function isSuperAdmin(role?: string | null): boolean {
-  return normalizeRole(role) === ROLES.SUPER_ADMIN;
+export function isSuperAdmin(role?: string | null, email?: string | null): boolean {
+  return normalizeRole(role, email) === ROLES.SUPER_ADMIN;
 }
 
 export function requiresApproval(role: string | undefined | null, action: ApprovalRequiredAction): boolean {
@@ -132,25 +123,37 @@ export const MORE_NAV: NavItem[] = [
   { name: "Verify Tool", path: "/secure-admin/verify", permission: "manage_certificates" },
 ];
 
-export function getNavForRole(role?: string | null): { primary: NavItem[]; more: NavItem[] } {
+export function getNavForRole(
+  role?: string | null,
+  customPermissions?: Permission[] | null,
+  email?: string | null,
+): { primary: NavItem[]; more: NavItem[] } {
   const filter = (items: NavItem[]) =>
     items.filter((item) => {
-      if (item.superAdminOnly && !isSuperAdmin(role)) return false;
+      if (item.superAdminOnly && !isSuperAdmin(role, email)) return false;
       if (!item.permission) return true;
-      return hasPermission(role, item.permission);
+      return hasPermission(role, item.permission, customPermissions, email);
     });
 
   return { primary: filter(PRIMARY_NAV), more: filter(MORE_NAV) };
 }
 
-export function canAccessPath(role: string | undefined | null, pathname: string): boolean {
+export function canAccessPath(
+  role: string | undefined | null,
+  pathname: string,
+  customPermissions?: Permission[] | null,
+  email?: string | null,
+): boolean {
+  if (isPrimarySuperAdminEmail(email)) return true;
   const all = [...PRIMARY_NAV, ...MORE_NAV];
   const match = all
     .filter((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
 
   if (!match) return true;
-  if (match.superAdminOnly && !isSuperAdmin(role)) return false;
-  if (match.permission) return hasPermission(role, match.permission);
+  if (match.superAdminOnly && !isSuperAdmin(role, email)) return false;
+  if (match.permission) {
+    return hasPermission(role, match.permission, customPermissions, email);
+  }
   return true;
 }

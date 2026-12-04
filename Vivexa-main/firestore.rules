@@ -7,57 +7,81 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function authEmail() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : "";
+    }
+
+    function isPrimarySuperAdmin() {
+      return authEmail() == "vivek38@gmail.com";
+    }
+
+    function isActiveAdminUser() {
+      return isSignedIn() && (
+        isPrimarySuperAdmin() ||
+        (exists(/databases/$(database)/documents/admin_users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.status == "active")
+      );
+    }
+
+    function isVivexaSuperAdmin() {
+      return isPrimarySuperAdmin() || (
+        isActiveAdminUser()
+        && get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.isSuperAdmin == true
+      );
+    }
+
     function isPublished() {
       return resource.data.status == "published";
     }
 
     // Employee documents keyed by numeric employeeId (e.g. 12701)
     match /employees/{employeeId} {
-      // Public team directory and verification fallback.
-      // Prefer /api/verify with Firebase Admin to avoid exposing phone numbers.
+      // Required for public vivexatech website (/team); PII filtered in /api/verify
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isSignedIn();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /counters/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isActiveAdminUser();
     }
 
     match /projects/{projectId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /services/{serviceId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /countries/{countryId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /clientLogos/{logoId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /blogs/{blogId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /careerOpportunities/{opportunityId} {
-      allow get: if isSignedIn() || isPublished();
-      allow list: if isSignedIn() || isPublished();
-      allow create, update, delete: if isSignedIn();
+      allow get: if isActiveAdminUser() || isPublished();
+      allow list: if isActiveAdminUser() || isPublished();
+      allow create, update, delete: if isActiveAdminUser();
     }
 
     match /careerApplications/{applicationId} {
@@ -89,7 +113,7 @@ service cloud.firestore {
         && request.resource.data.email.matches(".*@.*\\..*")
         && request.resource.data.phone.size() > 6
         && request.resource.data.phone.size() < 40;
-      allow get, list, update, delete: if isSignedIn();
+      allow get, list, update, delete: if isActiveAdminUser();
     }
 
     match /contactInquiries/{inquiryId} {
@@ -118,30 +142,63 @@ service cloud.firestore {
         && request.resource.data.email.matches(".*@.*\\..*")
         && request.resource.data.subject.size() > 1
         && request.resource.data.message.size() > 9;
-      allow get, list, update, delete: if isSignedIn();
+      allow get, list, update, delete: if isActiveAdminUser();
+    }
+
+    // Unified Multi-Org Identity & RBAC Registry (written exclusively via Server Admin SDK)
+    match /unified_users/{emailKey} {
+      allow get: if isSignedIn() && (isVivexaSuperAdmin() || authEmail() == emailKey);
+      allow list: if isVivexaSuperAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Immutable Internship Letter Records & Counter-Signed Templates (Admin SDK write only)
+    match /internship_certificates/{certificateId} {
+      allow get, list: if isActiveAdminUser();
+      allow create, update, delete: if false;
+    }
+
+    match /internship_letter_templates/{templateId} {
+      allow get, list: if isActiveAdminUser();
+      allow create, update, delete: if false;
     }
 
     // Enterprise Administration & Access Control Rules
     match /admin_users/{userId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn() && (isActiveAdminUser() || request.auth.uid == userId);
+      allow create: if isPrimarySuperAdmin() || isVivexaSuperAdmin();
+      allow update: if (
+          isVivexaSuperAdmin()
+          && (
+            resource.data.email != "vivek38@gmail.com"
+            || (request.resource.data.status == "active" && request.resource.data.isSuperAdmin == true)
+          )
+        )
+        || (
+          isActiveAdminUser()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastLoginAt"])
+        );
+      allow delete: if isVivexaSuperAdmin()
+        && resource.data.isSuperAdmin != true
+        && resource.data.email != "vivek38@gmail.com";
     }
 
     match /departments/{deptId} {
-      allow read, write: if isSignedIn();
+      allow read: if isActiveAdminUser();
+      allow create, update, delete: if isVivexaSuperAdmin();
     }
 
     match /approval_requests/{requestId} {
-      allow read, create: if isSignedIn();
-      // Allow update only if signed in and cannot self-approve
-      allow update: if isSignedIn()
+      allow read, create: if isActiveAdminUser();
+      allow update: if isActiveAdminUser()
         && (request.resource.data.status != "approved" || resource.data.requesterId != request.auth.uid);
-      allow delete: if isSignedIn();
+      allow delete: if isVivexaSuperAdmin();
     }
 
     match /audit_logs/{logId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      // Strictly immutable: no updates or deletions allowed to audit trail
+      allow read: if isActiveAdminUser();
+      allow create: if isActiveAdminUser();
       allow update, delete: if false;
     }
   }

@@ -56,7 +56,7 @@ function readServiceAccount() {
 
 export function isAdminConfigured(): boolean {
   try {
-    return readServiceAccount() !== null;
+    return getAdminApp() !== null;
   } catch {
     return false;
   }
@@ -82,19 +82,24 @@ export function getAdminApp(): App {
   const serviceAccount = readServiceAccount();
   if (!serviceAccount) {
     throw new Error(
-      "VIT Firebase Admin SDK is not configured. Set VIT_FIREBASE_PROJECT_ID, VIT_FIREBASE_CLIENT_EMAIL, and VIT_FIREBASE_PRIVATE_KEY.",
+      "Server configuration error: VIT Firebase Admin SDK is not configured. Set VIT_FIREBASE_PROJECT_ID, VIT_FIREBASE_CLIENT_EMAIL, and VIT_FIREBASE_PRIVATE_KEY.",
     );
   }
 
-  adminApp = initializeApp(
-    {
-      credential: cert(serviceAccount),
-      projectId: serviceAccount.projectId,
-    },
-    VIT_ADMIN_APP_NAME,
-  );
-
-  return adminApp;
+  try {
+    adminApp = initializeApp(
+      {
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.projectId,
+      },
+      VIT_ADMIN_APP_NAME,
+    );
+    return adminApp;
+  } catch (err) {
+    throw new Error(
+      `Server configuration error: Invalid VIT service account (${err instanceof Error ? err.message : "cert parse failed"}).`,
+    );
+  }
 }
 
 export function getAdminAuth(): Auth {

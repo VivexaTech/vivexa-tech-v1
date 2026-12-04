@@ -1,4 +1,14 @@
-import { doc, getDocs, query, setDoc, updateDoc, where, serverTimestamp, collection, increment } from "firebase/firestore";
+import {
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  serverTimestamp,
+  collection,
+  increment,
+} from "firebase/firestore";
 import { getVitDb } from "@/lib/vit/firebase";
 
 export interface CertificateIssueData {
@@ -9,15 +19,24 @@ export interface CertificateIssueData {
   courseId?: string;
   issueDate: string;
   issueDateISO?: string;
+  completionDate?: string;
+  completionDateISO?: string;
   duration: string;
   grade: string;
   certificateImage: string;
   certificatePdf?: string;
   verifyUrl: string;
+  overrideWarnings?: string[];
 }
 
-export async function studentHasCertificate(studentId: string, courseName?: string): Promise<boolean> {
-  const q = query(collection(getVitDb(), "certificates"), where("studentId", "==", studentId));
+export async function studentHasCertificate(
+  studentId: string,
+  courseName?: string,
+): Promise<boolean> {
+  const q = query(
+    collection(getVitDb(), "certificates"),
+    where("studentId", "==", studentId),
+  );
   const snap = await getDocs(q);
   if (!courseName) return !snap.empty;
   return snap.docs.some((d) => d.data().course === courseName);
@@ -33,7 +52,9 @@ function parseIssueDate(value: string): Date {
 }
 
 export async function issueCertificate(data: CertificateIssueData): Promise<void> {
-  const issueDate = parseIssueDate(data.issueDateISO || data.issueDate);
+  const effectiveCompletion = data.completionDate || data.issueDate;
+  const effectiveCompletionIso = data.completionDateISO || data.issueDateISO;
+  const issueDate = parseIssueDate(effectiveCompletionIso || effectiveCompletion);
   const issueMonth = issueDate.toLocaleString("en-US", { month: "long" });
   const issueYear = String(issueDate.getFullYear());
 
@@ -44,6 +65,9 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     course: data.course,
     courseId: data.courseId || null,
     issueDate: data.issueDate,
+    issueDateISO: data.issueDateISO || null,
+    completionDate: effectiveCompletion,
+    completionDateISO: effectiveCompletionIso || null,
     duration: data.duration,
     grade: data.grade,
     status: "Verified",
@@ -51,6 +75,9 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     certificatePdf: data.certificatePdf || "",
     instituteName: "Vivexa Institute of Technology",
     verifyUrl: data.verifyUrl,
+    ...(data.overrideWarnings?.length
+      ? { overrideWarnings: data.overrideWarnings }
+      : {}),
     createdAt: serverTimestamp(),
   };
 
@@ -61,6 +88,8 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     courseId: data.courseId || "",
     courseName: data.course,
     issueDate: data.issueDate,
+    completionDate: effectiveCompletion,
+    completionDateISO: effectiveCompletionIso || null,
     issueMonth,
     issueYear,
     organizationName: "Vivexa Institute of Technology",
@@ -72,7 +101,10 @@ export async function issueCertificate(data: CertificateIssueData): Promise<void
     createdAt: serverTimestamp(),
   };
 
-  await setDoc(doc(getVitDb(), "students", data.studentId, "certificates", data.certificateId), studentCert);
+  await setDoc(
+    doc(getVitDb(), "students", data.studentId, "certificates", data.certificateId),
+    studentCert,
+  );
 
   const studentRef = doc(getVitDb(), "students", data.studentId);
   await updateDoc(studentRef, {

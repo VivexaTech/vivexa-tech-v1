@@ -6,6 +6,10 @@ import type { NextConfig } from "next";
  * this avoids ERR_REQUIRE_ESM from jwks-rsa requiring ESM-only jose@6.
  */
 const nextConfig: NextConfig = {
+  experimental: {
+    // Disable Turbopack persistent SST cache in dev to prevent Windows .sst/.meta corruption panics.
+    turbopackFileSystemCacheForDev: false,
+  },
   serverExternalPackages: [
     "firebase-admin",
     "firebase-admin/app",

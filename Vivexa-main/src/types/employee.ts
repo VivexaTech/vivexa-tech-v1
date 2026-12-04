@@ -1,5 +1,22 @@
 export type EmployeeType = "Employee" | "Intern";
-export type EmployeeStatus = "Active" | "Inactive";
+export type EmployeeStatus = "Active" | "Inactive" | "Internship Completed";
+export type InternshipShift = "Day Shift" | "Evening Shift" | "Online";
+
+export const INTERNSHIP_SHIFTS: readonly InternshipShift[] = [
+  "Day Shift",
+  "Evening Shift",
+  "Online",
+] as const;
+
+export function normalizeInternshipShift(
+  value: unknown,
+): InternshipShift | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return (INTERNSHIP_SHIFTS as readonly string[]).includes(trimmed)
+    ? (trimmed as InternshipShift)
+    : undefined;
+}
 
 /** Circular crop state for ID card photo (react-easy-crop compatible). */
 export type PhotoCrop = {
@@ -19,6 +36,7 @@ export interface Employee {
   employeeId: string;
   name: string;
   designation: string;
+  department?: string;
   phone: string;
   employeeType: EmployeeType;
   profilePhoto: string;
@@ -26,6 +44,10 @@ export interface Employee {
   profilePhotoOriginal?: string;
   photoCrop?: PhotoCrop;
   joinedDate: string;
+  internshipStartDate?: string;
+  internshipEndDate?: string;
+  internshipShift?: InternshipShift;
+  latestInternshipCertificateId?: string;
   status: EmployeeStatus;
   verificationUrl: string;
   createdAt: string;
@@ -35,10 +57,14 @@ export interface Employee {
 export type EmployeeFormData = {
   name: string;
   designation: string;
+  department?: string;
   phone: string;
   employeeType: EmployeeType;
   profilePhoto: string;
   joinedDate: string;
+  internshipStartDate?: string;
+  internshipEndDate?: string;
+  internshipShift?: InternshipShift;
   status: EmployeeStatus;
 };
 

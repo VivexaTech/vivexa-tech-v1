@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminNotTrainerRequest } from "@/lib/vit/verifyAdminRequest";
 import { getAdminAuth, getAdminDb, isAdminConfigured } from "@/lib/vit/firebaseAdmin";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { validateStudentDob } from "@/lib/date-validation";
 import { generateSecurePassword } from "@/lib/vit/passwordUtils";
 import { logServerAudit } from "@/lib/vit/serverAudit";
 import { validateFeePayment, getRemainingFee, getPayableFee } from "@/lib/vit/feeValidation";
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
       fullName,
       parentName,
       fatherName,
+      dob,
       email,
       phone,
       password,
@@ -116,6 +118,11 @@ export async function POST(request: NextRequest) {
 
     const parent = parentName || fatherName || "";
     const personalEmail = email?.trim().toLowerCase();
+    const dobCheck = validateStudentDob(dob);
+    if (!dobCheck.valid) {
+      return NextResponse.json({ error: dobCheck.error }, { status: 400 });
+    }
+    const normalizedDob = dobCheck.normalized;
 
     type CourseItem = { courseId: string; courseTitle: string; batch?: string; batchId?: string };
     const courseList: CourseItem[] = Array.isArray(bodyCourses) && bodyCourses.length > 0
@@ -225,6 +232,7 @@ export async function POST(request: NextRequest) {
         courseId: existingCourses[0]?.courseId || courseId,
         batch: primary.batch?.trim() || batch?.trim() || data.batch || null,
         parentName: parent.trim() || data.parentName || null,
+        ...(normalizedDob ? { dob: normalizedDob } : {}),
         personalEmail,
         stats: {
           ...(data.stats || {}),
@@ -271,6 +279,7 @@ export async function POST(request: NextRequest) {
           studentId,
           fullName: fullName.trim(),
           parentName: parent.trim() || null,
+          dob: normalizedDob,
           email: loginEmail,
           personalEmail,
           phone: phone.trim(),
@@ -308,6 +317,7 @@ export async function POST(request: NextRequest) {
       fullName: fullName.trim(),
       parentName: parent.trim() || null,
       fatherName: parent.trim() || null,
+      dob: normalizedDob,
       email: loginEmail,
       personalEmail,
       phone: phone.trim(),

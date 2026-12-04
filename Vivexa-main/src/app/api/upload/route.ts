@@ -17,9 +17,17 @@ const FOLDERS = {
   logos: "vivexa/logos",
 } as const;
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 type FolderKey = keyof typeof FOLDERS;
 
-function resolveFolder(value: FormDataEntryValue | null): FolderKey {
+function resolveFolder(value: FormDataEntryValue | null): FolderKey | null {
   if (
     value === "projects" ||
     value === "services" ||
@@ -30,7 +38,10 @@ function resolveFolder(value: FormDataEntryValue | null): FolderKey {
   ) {
     return value;
   }
-  return "employees";
+  if (value === null || value === "") {
+    return "employees";
+  }
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -43,10 +54,24 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("file");
     const folderKey = resolveFolder(formData.get("folder"));
+    if (!folderKey) {
+      return NextResponse.json(
+        { error: "Invalid upload target folder." },
+        { status: 400 },
+      );
+    }
     const folder = FOLDERS[folderKey];
 
     if (!(file instanceof Blob)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    }
+
+    const mimeType = String(file.type || "").toLowerCase();
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+      return NextResponse.json(
+        { error: "Only JPG, PNG, WebP, or GIF images are allowed." },
+        { status: 400 },
+      );
     }
 
     if (file.size > 5 * 1024 * 1024) {
@@ -58,7 +83,7 @@ export async function POST(request: Request) {
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-    const base64 = `data:${file.type || "image/jpeg"};base64,${buffer.toString("base64")}`;
+    const base64 = `data:${mimeType};base64,${buffer.toString("base64")}`;
 
     const sharedCloudName = getSharedCloudinaryCloudName();
     const hasSignedCredentials =

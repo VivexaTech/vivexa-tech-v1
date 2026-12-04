@@ -13,13 +13,19 @@ import { FirebaseError } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
   type User,
 } from "firebase/auth";
 import { getClientAuth, isVivexaFirebaseConfigured } from "@/lib/firebase/client";
 import { ensurePrimaryAdmin, getAdminUser } from "@/lib/firebase/admin-users";
 import { getDepartments } from "@/lib/firebase/departments";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
+import {
+  getCachedUnifiedSession,
+  signInUnifiedWithPassword,
+  signOutUnified,
+  syncUnifiedSessionWithToken,
+  UNIFIED_SESSION_EVENT,
+} from "@/lib/unified-session-client";
 import {
   resolveUserPermissions,
   canView,
@@ -31,6 +37,7 @@ import {
 } from "@/lib/permissions";
 import type { AdminUser, AppModule, ModulePermissions, PermissionLevel } from "@/types/auth";
 import type { Department } from "@/types/department";
+import type { UnifiedSessionInfo } from "@/types/unified-auth";
 
 function loginErrorMessage(error: unknown) {
   if (error instanceof FirebaseError) {
@@ -50,7 +57,7 @@ function loginErrorMessage(error: unknown) {
       case "auth/network-request-failed":
         return "Network error. Check your connection and try again.";
       case "auth/invalid-api-key":
-        return "Firebase API key is invalid. Check NEXT_PUBLIC_FIREBASE_API_KEY in .env.local.";
+        return "Firebase API key is invalid. Check NEXT_PUBLIC_VIVEXA_FIREBASE_API_KEY in .env.";
       case "auth/email-already-in-use":
         return "That email already has an account. Sign in instead.";
       case "auth/weak-password":
@@ -70,12 +77,17 @@ type AuthAction = "view" | "write" | "delete" | "approve" | "approval_required" 
 type AuthContextValue = {
   user: User | null;
   adminUser: AdminUser | null;
+  unifiedSession: UnifiedSessionInfo | null;
   departments: Department[];
   permissions: ModulePermissions;
   isSuperAdmin: boolean;
+  isPrimarySuperAdmin: boolean;
+  isGlobalSuperAdmin: boolean;
+  hasVivexaAccess: boolean;
+  hasVitAccess: boolean;
   isDeactivated: boolean;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<UnifiedSessionInfo | null>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -85,33 +97,136 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function buildAdminUserFromUnifiedSession(
+  uid: string,
+  session: UnifiedSessionInfo,
+): AdminUser {
+  const vivexa = session.organizations.vivexa;
+  const isSuper =
+    session.isPrimarySuperAdmin || session.isGlobalSuperAdmin || vivexa.isSuperAdmin;
+  return {
+    id: uid,
+    email: session.email,
+    displayName: session.displayName,
+    departments: vivexa.departments || (isSuper ? ["management"] : []),
+    status: session.status,
+    isSuperAdmin: isSuper,
+    permissions: vivexa.permissions || {},
+    capabilities: isSuper
+      ? {
+          canDelete: true,
+          canPublish: true,
+          canApprove: true,
+          canExport: true,
+          canManageSettings: true,
+          canManageUsers: true,
+        }
+      : vivexa.capabilities || {},
+    reportingManagerId: vivexa.reportingManagerId,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [unifiedSession, setUnifiedSession] = useState<UnifiedSessionInfo | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => isVivexaFirebaseConfigured());
 
-  const fetchProfileAndDepartments = useCallback(async (firebaseUser: User) => {
+  const hydrateForFirebaseUser = useCallback(async (firebaseUser: User) => {
+    const emailLower = (firebaseUser.email || "").trim().toLowerCase();
     try {
+      let session = getCachedUnifiedSession();
+      if (!session || session.email !== emailLower) {
+        const token = await firebaseUser.getIdToken();
+        const synced = await syncUnifiedSessionWithToken(token, emailLower);
+        session = synced.session;
+      }
+
+      if (session) {
+        setUnifiedSession(session);
+        const canEnterVivexa =
+          session.status === "active" &&
+          (session.isPrimarySuperAdmin ||
+            session.isGlobalSuperAdmin ||
+            session.organizations.vivexa.enabled);
+
+        if (!canEnterVivexa) {
+          setAdminUser(null);
+          return;
+        }
+
+        const [profile, depts] = await Promise.all([
+          ensurePrimaryAdmin(firebaseUser).catch(() => null),
+          getDepartments().catch(() => []),
+        ]);
+        setDepartments(depts);
+        setAdminUser(
+          profile
+            ? {
+                ...profile,
+                displayName: session.displayName || profile.displayName,
+                status: session.status,
+                isSuperAdmin:
+                  session.isPrimarySuperAdmin ||
+                  session.isGlobalSuperAdmin ||
+                  session.organizations.vivexa.isSuperAdmin,
+                departments: session.organizations.vivexa.departments,
+                permissions: session.organizations.vivexa.permissions || {},
+                capabilities:
+                  session.isPrimarySuperAdmin ||
+                  session.isGlobalSuperAdmin ||
+                  session.organizations.vivexa.isSuperAdmin
+                    ? {
+                        canDelete: true,
+                        canPublish: true,
+                        canApprove: true,
+                        canExport: true,
+                        canManageSettings: true,
+                        canManageUsers: true,
+                      }
+                    : session.organizations.vivexa.capabilities || {},
+              }
+            : buildAdminUserFromUnifiedSession(firebaseUser.uid, session),
+        );
+        return;
+      }
+
+      // Admin SDK returned 503 (local env without service accounts): use Firebase client docs cleanly
       const [profile, depts] = await Promise.all([
         ensurePrimaryAdmin(firebaseUser),
-        getDepartments(),
+        getDepartments().catch(() => []),
       ]);
       setAdminUser(profile);
       setDepartments(depts);
     } catch (err) {
-      console.error("Error loading user profile or departments:", err);
+      console.error("Error loading Vivexa user profile:", err);
+      setAdminUser(null);
     }
   }, []);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
     try {
+      const token = await user.getIdToken(true);
+      const emailLower = (user.email || "").trim().toLowerCase();
+      const { session } = await syncUnifiedSessionWithToken(token, emailLower).catch(
+        () => ({ session: null, serverConfigured: false }),
+      );
+      if (session) {
+        setUnifiedSession(session);
+      }
       const [profile, depts] = await Promise.all([
         getAdminUser(user.uid),
-        getDepartments(),
+        getDepartments().catch(() => []),
       ]);
-      if (profile) setAdminUser(profile);
+      if (profile) {
+        setAdminUser(profile);
+      } else if (session) {
+        setAdminUser(buildAdminUserFromUnifiedSession(user.uid, session));
+      }
       setDepartments(depts);
     } catch (err) {
       console.error("Failed to refresh profile:", err);
@@ -119,29 +234,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<UnifiedSessionInfo | null>).detail ?? null;
+      setUnifiedSession(detail);
+    };
+    window.addEventListener(UNIFIED_SESSION_EVENT, handler);
+    return () => window.removeEventListener(UNIFIED_SESSION_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
     if (!isVivexaFirebaseConfigured()) {
-      setLoading(false);
       return;
     }
 
     const unsubscribe = onAuthStateChanged(getClientAuth(), async (nextUser) => {
       setUser(nextUser);
       if (nextUser) {
-        await fetchProfileAndDepartments(nextUser);
+        await hydrateForFirebaseUser(nextUser);
       } else {
         setAdminUser(null);
       }
       setLoading(false);
     });
     return unsubscribe;
-  }, [fetchProfileAndDepartments]);
+  }, [hydrateForFirebaseUser]);
+
+  const isPrimarySuperAdmin = useMemo(() => {
+    return Boolean(
+      unifiedSession?.isPrimarySuperAdmin ||
+        isPrimarySuperAdminEmail(adminUser?.email || user?.email),
+    );
+  }, [unifiedSession, adminUser?.email, user?.email]);
+
+  const isGlobalSuperAdmin = useMemo(() => {
+    return Boolean(isPrimarySuperAdmin || unifiedSession?.isGlobalSuperAdmin);
+  }, [isPrimarySuperAdmin, unifiedSession?.isGlobalSuperAdmin]);
+
+  const isSuperAdmin = Boolean(
+    isPrimarySuperAdmin || isGlobalSuperAdmin || adminUser?.isSuperAdmin,
+  );
 
   const permissions = useMemo(() => {
-    return resolveUserPermissions(adminUser, departments);
-  }, [adminUser, departments]);
+    return resolveUserPermissions(
+      adminUser
+        ? {
+            ...adminUser,
+            isSuperAdmin,
+          }
+        : null,
+      departments,
+    );
+  }, [adminUser, departments, isSuperAdmin]);
 
-  const isSuperAdmin = Boolean(adminUser?.isSuperAdmin);
-  const isDeactivated = Boolean(adminUser && adminUser.status !== "active");
+  const isDeactivated = Boolean(
+    !isPrimarySuperAdmin &&
+      ((unifiedSession && unifiedSession.status !== "active") ||
+        (adminUser && adminUser.status !== "active")),
+  );
+
+  const hasVivexaAccess = useMemo(() => {
+    if (isPrimarySuperAdmin || isGlobalSuperAdmin) return true;
+    if (unifiedSession) {
+      return (
+        unifiedSession.status === "active" &&
+        unifiedSession.organizations.vivexa.enabled
+      );
+    }
+    return Boolean(adminUser && adminUser.status === "active");
+  }, [isPrimarySuperAdmin, isGlobalSuperAdmin, unifiedSession, adminUser]);
+
+  const hasVitAccess = useMemo(() => {
+    if (isPrimarySuperAdmin || isGlobalSuperAdmin) return true;
+    if (unifiedSession) {
+      return (
+        unifiedSession.status === "active" &&
+        unifiedSession.organizations.vit.enabled
+      );
+    }
+    return false;
+  }, [isPrimarySuperAdmin, isGlobalSuperAdmin, unifiedSession]);
 
   const getModuleLevel = useCallback(
     (module: AppModule): PermissionLevel => {
@@ -152,7 +324,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback(
     (module: AppModule, action: AuthAction = "view"): boolean => {
-      if (!adminUser || isDeactivated) return false;
+      if (isPrimarySuperAdmin || isGlobalSuperAdmin) return true;
+      if (!adminUser || isDeactivated || !hasVivexaAccess) return false;
       if (isSuperAdmin) return true;
 
       const level = permissions[module] || "none";
@@ -174,17 +347,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return false;
       }
     },
-    [adminUser, isDeactivated, isSuperAdmin, permissions],
+    [
+      isPrimarySuperAdmin,
+      isGlobalSuperAdmin,
+      adminUser,
+      isDeactivated,
+      hasVivexaAccess,
+      isSuperAdmin,
+      permissions,
+    ],
   );
 
   const login = useCallback(async (email: string, password: string) => {
-    const normalizedEmail = email.trim().toLowerCase();
     try {
-      await signInWithEmailAndPassword(
-        getClientAuth(),
-        normalizedEmail,
+      const { session } = await signInUnifiedWithPassword(
+        email,
         password,
+        "vivexa",
       );
+      if (session) {
+        setUnifiedSession(session);
+      }
+      return session;
     } catch (error) {
       throw new Error(loginErrorMessage(error));
     }
@@ -204,8 +388,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await signOut(getClientAuth());
+    await signOutUnified();
     setAdminUser(null);
+    setUnifiedSession(null);
     setUser(null);
   }, []);
 
@@ -213,9 +398,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       adminUser,
+      unifiedSession,
       departments,
       permissions,
       isSuperAdmin,
+      isPrimarySuperAdmin,
+      isGlobalSuperAdmin,
+      hasVivexaAccess,
+      hasVitAccess,
       isDeactivated,
       loading,
       login,
@@ -228,9 +418,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       user,
       adminUser,
+      unifiedSession,
       departments,
       permissions,
       isSuperAdmin,
+      isPrimarySuperAdmin,
+      isGlobalSuperAdmin,
+      hasVivexaAccess,
+      hasVitAccess,
       isDeactivated,
       loading,
       login,

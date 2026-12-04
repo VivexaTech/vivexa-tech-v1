@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Award, Plus } from "lucide-react";
 import { PageTransition } from "@/components/layout/page-transition";
 import { EmployeeTable } from "@/components/employees/employee-table";
 import { TableSkeleton } from "@/components/shared/skeletons";
@@ -24,12 +24,20 @@ export default function EmployeesPage() {
               Search, filter, and manage your team
             </p>
           </div>
-          <Button asChild>
-            <Link href="/employees/new">
-              <Plus className="h-4 w-4" />
-              Add Employee
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/employees/internship-letters">
+                <Award className="h-4 w-4" />
+                Internship Letters
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/employees/new">
+                <Plus className="h-4 w-4" />
+                Add Employee
+              </Link>
+            </Button>
+          </div>
         </div>
 
         {error ? (

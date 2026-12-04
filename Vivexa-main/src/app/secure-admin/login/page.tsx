@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { getVitAuth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
+import { isVitFirebaseConfigured } from "@/lib/vit/firebase";
+import { signInUnifiedWithPassword } from "@/lib/unified-session-client";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
@@ -32,10 +32,27 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(getVitAuth(), email, password);
+      const { session } = await signInUnifiedWithPassword(email, password, "vit");
+      if (
+        session &&
+        !session.isPrimarySuperAdmin &&
+        !session.isGlobalSuperAdmin &&
+        !session.organizations.vit.enabled
+      ) {
+        if (session.organizations.vivexa.enabled) {
+          router.push("/dashboard");
+          return;
+        }
+        setError("Your account does not have access to Website 1 (VIT).");
+        return;
+      }
       router.push("/secure-admin");
-    } catch {
-      setError("Invalid credentials. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Invalid credentials. Please try again.",
+      );
     } finally {
       setLoading(false);
     }

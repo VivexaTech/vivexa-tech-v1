@@ -20,12 +20,15 @@ import {
   EMPLOYEES_COLLECTION,
 } from "@/lib/constants";
 import { buildVerificationUrl } from "@/lib/utils";
-import type {
-  DashboardStats,
-  Employee,
-  EmployeeFormData,
-  PhotoCrop,
+import {
+  normalizeInternshipShift,
+  type DashboardStats,
+  type Employee,
+  type EmployeeFormData,
+  type PhotoCrop,
 } from "@/types/employee";
+
+export { normalizeInternshipShift };
 
 function toIso(value: unknown): string {
   if (!value) return new Date().toISOString();
@@ -51,6 +54,7 @@ function mapEmployee(id: string, data: Record<string, unknown>): Employee {
     employeeId: String(data.employeeId ?? id),
     name: String(data.name ?? ""),
     designation: String(data.designation ?? ""),
+    department: data.department ? String(data.department) : undefined,
     phone: String(data.phone ?? ""),
     employeeType: (data.employeeType as Employee["employeeType"]) ?? "Employee",
     profilePhoto: String(data.profilePhoto ?? ""),
@@ -59,6 +63,16 @@ function mapEmployee(id: string, data: Record<string, unknown>): Employee {
       : undefined,
     photoCrop: mapPhotoCrop(data.photoCrop),
     joinedDate: toIso(data.joinedDate),
+    internshipStartDate: data.internshipStartDate
+      ? String(data.internshipStartDate)
+      : undefined,
+    internshipEndDate: data.internshipEndDate
+      ? String(data.internshipEndDate)
+      : undefined,
+    internshipShift: normalizeInternshipShift(data.internshipShift),
+    latestInternshipCertificateId: data.latestInternshipCertificateId
+      ? String(data.latestInternshipCertificateId)
+      : undefined,
     status: (data.status as Employee["status"]) ?? "Active",
     verificationUrl: String(data.verificationUrl ?? ""),
     createdAt: toIso(data.createdAt),
@@ -115,14 +129,23 @@ export async function createEmployee(
   const verificationUrl = buildVerificationUrl(employeeId);
   const now = new Date().toISOString();
 
+  const normalizedShift =
+    data.employeeType === "Intern"
+      ? normalizeInternshipShift(data.internshipShift) ?? null
+      : null;
+
   const payload = {
     employeeId,
     name: data.name.trim(),
     designation: data.designation.trim(),
+    department: data.department?.trim() || null,
     phone: data.phone.trim(),
     employeeType: data.employeeType,
     profilePhoto: data.profilePhoto,
     joinedDate: data.joinedDate,
+    internshipStartDate: data.internshipStartDate || null,
+    internshipEndDate: data.internshipEndDate || null,
+    internshipShift: normalizedShift,
     status: data.status,
     verificationUrl,
     createdAt: now,
@@ -135,21 +158,37 @@ export async function createEmployee(
     updatedAt: serverTimestamp(),
   });
 
-  return { id: employeeId, ...payload };
+  return {
+    id: employeeId,
+    ...payload,
+    department: payload.department || undefined,
+    internshipStartDate: payload.internshipStartDate || undefined,
+    internshipEndDate: payload.internshipEndDate || undefined,
+    internshipShift: payload.internshipShift || undefined,
+  };
 }
 
 export async function updateEmployee(
   employeeId: string,
   data: EmployeeFormData
 ): Promise<void> {
+  const normalizedShift =
+    data.employeeType === "Intern"
+      ? normalizeInternshipShift(data.internshipShift) ?? null
+      : null;
+
   const ref = doc(getClientDb(), EMPLOYEES_COLLECTION, employeeId);
   await updateDoc(ref, {
     name: data.name.trim(),
     designation: data.designation.trim(),
+    department: data.department?.trim() || null,
     phone: data.phone.trim(),
     employeeType: data.employeeType,
     profilePhoto: data.profilePhoto,
     joinedDate: data.joinedDate,
+    internshipStartDate: data.internshipStartDate || null,
+    internshipEndDate: data.internshipEndDate || null,
+    internshipShift: normalizedShift,
     status: data.status,
     updatedAt: serverTimestamp(),
   });

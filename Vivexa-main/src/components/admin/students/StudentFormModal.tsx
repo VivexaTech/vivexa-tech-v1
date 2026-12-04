@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import AdminModal from "@/components/ui/AdminModal";
+import { validateStudentDob } from "@/lib/date-validation";
 import { inputClass, labelClass, btnPrimaryBlock, btnSecondaryBlock, formGrid } from "@/lib/vit/theme";
 import type { Course } from "@/types/course";
 
@@ -10,6 +11,7 @@ export type StudentFormData = {
   studentId: string;
   fullName: string;
   parentName: string;
+  dob: string;
   email: string;
   phone: string;
   password: string;
@@ -34,6 +36,7 @@ const EMPTY: StudentFormData = {
   studentId: "",
   fullName: "",
   parentName: "",
+  dob: "",
   email: "",
   phone: "",
   password: "",
@@ -65,6 +68,7 @@ export default function StudentFormModal({
         studentId: initial.studentId || "",
         fullName: initial.fullName || "",
         parentName: initial.parentName || "",
+        dob: initial.dob || "",
         email: initial.email || "",
         phone: initial.phone || "",
         password: "",
@@ -92,6 +96,11 @@ export default function StudentFormModal({
     e.preventDefault();
     if (!form.fullName.trim() || !form.email.trim() || !form.phone.trim()) {
       setError("Name, email, and phone are required.");
+      return;
+    }
+    const dobCheck = validateStudentDob(form.dob);
+    if (!dobCheck.valid) {
+      setError(dobCheck.error || "Invalid date of birth.");
       return;
     }
     if (mode === "create" && (!form.password || form.password.length < 6)) {
@@ -161,6 +170,16 @@ export default function StudentFormModal({
               className={inputClass}
               value={form.parentName}
               onChange={(e) => setForm({ ...form, parentName: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Date of Birth</label>
+            <input
+              type="date"
+              max={new Date().toISOString().slice(0, 10)}
+              className={inputClass}
+              value={form.dob}
+              onChange={(e) => setForm({ ...form, dob: e.target.value })}
             />
           </div>
           <div>

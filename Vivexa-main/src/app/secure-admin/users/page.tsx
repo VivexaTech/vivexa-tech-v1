@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import PageTransition from "@/components/admin/PageTransition";
 import CredentialsModal from "@/components/admin/CredentialsModal";
-import { Search, Plus, Trash2, X, Shield, User as UserIcon, KeyRound, RefreshCw } from "lucide-react";
+import { Search, Plus, Trash2, X, Shield, User as UserIcon, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import { getVitDb } from "@/lib/vit/firebase";
 import { useAuth } from "@/context/vit/AuthContext";
 import { useToast } from "@/context/vit/ToastContext";
 import { adminApi } from "@/lib/vit/adminApi";
 import { generateSecurePassword } from "@/lib/vit/passwordUtils";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 import {
   btnPrimaryBlock,
   btnSecondaryBlock,
@@ -206,6 +208,14 @@ export default function UsersPage() {
               className={inputClass + " pl-10"}
             />
           </div>
+          {isSuperAdmin && (
+            <Link
+              href="/global-settings/users"
+              className={btnSecondaryBlock}
+            >
+              <ShieldCheck size={16} /> Unified Users
+            </Link>
+          )}
           {canManageUsers && (
             <button
               type="button"
@@ -310,17 +320,17 @@ export default function UsersPage() {
                           </button>
                           <button
                             onClick={() => handleToggleStatus(u)}
-                            title={u.status === "active" ? "Deactivate" : "Activate"}
-                            className={`p-2 rounded-lg ${u.status === "active" ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}
-                            disabled={u.email === user?.email || (!isSuperAdmin && u.role === "Super Admin")}
+                            title={isPrimarySuperAdminEmail(u.email) ? "Primary Super Admin protected" : u.status === "active" ? "Deactivate" : "Activate"}
+                            className={`p-2 rounded-lg disabled:opacity-40 ${u.status === "active" ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}
+                            disabled={isPrimarySuperAdminEmail(u.email) || u.email === user?.email || (!isSuperAdmin && u.role === "Super Admin")}
                           >
                             <Shield size={16} />
                           </button>
                           <button
                             onClick={() => handleDelete(u)}
-                            title="Delete User"
-                            className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
-                            disabled={u.email === user?.email || (!isSuperAdmin && u.role === "Super Admin")}
+                            title={isPrimarySuperAdminEmail(u.email) ? "Primary Super Admin cannot be deleted" : "Delete User"}
+                            className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 disabled:opacity-40"
+                            disabled={isPrimarySuperAdminEmail(u.email) || u.email === user?.email || (!isSuperAdmin && u.role === "Super Admin")}
                           >
                             <Trash2 size={16} />
                           </button>

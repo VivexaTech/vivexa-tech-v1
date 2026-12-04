@@ -132,20 +132,27 @@ function getOrInitVivexaAdminApp(): App | null {
   const credentials = getAdminCredentials();
   if (!credentials) return null;
 
-  adminApp = initializeApp(
-    {
-      credential: cert(credentials),
-      projectId: credentials.projectId,
-    },
-    VIVEXA_ADMIN_APP_NAME
-  );
-
-  return adminApp;
+  try {
+    adminApp = initializeApp(
+      {
+        credential: cert(credentials),
+        projectId: credentials.projectId,
+      },
+      VIVEXA_ADMIN_APP_NAME
+    );
+    return adminApp;
+  } catch (err) {
+    console.warn(
+      "Vivexa Firebase Admin initialization skipped (invalid or placeholder service account):",
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
 }
 
 export function isVivexaAdminConfigured(): boolean {
   try {
-    return getAdminCredentials() !== null;
+    return getOrInitVivexaAdminApp() !== null;
   } catch {
     return false;
   }

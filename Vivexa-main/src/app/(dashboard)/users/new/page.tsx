@@ -8,6 +8,7 @@ import { UserForm } from "@/components/users/user-form";
 import { ModuleGuard } from "@/components/auth/module-guard";
 import { getDepartments } from "@/lib/firebase/departments";
 import { getAdminUsers, createAdminUser } from "@/lib/firebase/admin-users";
+import { getAnyFirebaseIdToken } from "@/lib/unified-session-client";
 import { useAuth } from "@/contexts/auth-context";
 import type { AdminUser, AdminUserFormData } from "@/types/auth";
 import type { Department } from "@/types/department";
@@ -36,42 +37,52 @@ export default function NewUserPage() {
   }, []);
 
   const handleCreate = async (data: AdminUserFormData) => {
-    try {
-      const res = await fetch("/api/vivexa/admin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...data,
-          actor: currentUser
-            ? {
-                id: currentUser.id,
-                name: currentUser.displayName,
-                email: currentUser.email,
-              }
-            : undefined,
-        }),
-      });
+    const token = await getAnyFirebaseIdToken();
+    const res = await fetch("/api/vivexa/admin/users", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        ...data,
+        actor: currentUser
+          ? {
+              id: currentUser.id,
+              name: currentUser.displayName,
+              email: currentUser.email,
+            }
+          : undefined,
+      }),
+    });
 
-      if (!res.ok) {
-        const errJson = await res.json();
-        throw new Error(errJson.error || "Failed to create user account");
-      }
-
-      const resData = await res.json();
-      if (resData.resetLink) {
-        toast.info("Password setup link generated for user", {
-          description: "An invitation or password link has been created.",
-          duration: 6000,
-        });
-      }
-    } catch {
-      // If server route failed or was unavailable, use client Firestore write fallback
+    if (res.status === 503) {
+      // Only fall back to local client write when Admin SDK is unconfigured in local sandbox
       const randomUid = crypto.randomUUID();
-      await createAdminUser(randomUid, data, currentUser ? {
-        id: currentUser.id,
-        name: currentUser.displayName,
-        email: currentUser.email,
-      } : undefined);
+      await createAdminUser(
+        randomUid,
+        data,
+        currentUser
+          ? {
+              id: currentUser.id,
+              name: currentUser.displayName,
+              email: currentUser.email,
+            }
+          : undefined,
+      );
+      return;
+    }
+
+    const resData = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(resData.error || "Failed to create user account");
+    }
+
+    if (resData.resetLink) {
+      toast.info("Password setup link generated for user", {
+        description: "An invitation or password link has been created.",
+        duration: 6000,
+      });
     }
   };
 

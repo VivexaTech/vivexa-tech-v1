@@ -76,8 +76,25 @@ export default function UnifiedOverviewPage() {
   const {
     user: vivexaUser,
     adminUser: vivexaAdmin,
+    unifiedSession,
+    hasVivexaAccess,
+    hasVitAccess,
+    isPrimarySuperAdmin,
+    isGlobalSuperAdmin,
     loading: vivexaLoading,
   } = useVivexaAuth();
+
+  const anySignedIn = Boolean(vivexaUser || vitUser);
+  const showVitCard =
+    !anySignedIn ||
+    isPrimarySuperAdmin ||
+    isGlobalSuperAdmin ||
+    (unifiedSession ? hasVitAccess : Boolean(vitUser));
+  const showVivexaCard =
+    !anySignedIn ||
+    isPrimarySuperAdmin ||
+    isGlobalSuperAdmin ||
+    (unifiedSession ? hasVivexaAccess : Boolean(vivexaUser));
 
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [vitStats, setVitStats] = useState<VitSummary | null>(null);
@@ -183,17 +200,34 @@ export default function UnifiedOverviewPage() {
             </p>
           </div>
 
-          <Button asChild variant="outline">
-            <Link href="/global-settings">
-              <SlidersHorizontal className="h-4 w-4" />
-              Global Settings
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isPrimarySuperAdmin || isGlobalSuperAdmin ? (
+              <Button asChild>
+                <Link href="/global-settings/users">
+                  <ShieldCheck className="h-4 w-4" />
+                  Unified User Management
+                </Link>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline">
+              <Link href="/global-settings">
+                <SlidersHorizontal className="h-4 w-4" />
+                Global Settings
+              </Link>
+            </Button>
+          </div>
         </div>
 
-        {/* Website 1 and Website 2 Side-by-Side */}
-        <div className="grid gap-6 lg:grid-cols-2">
+        {/* Website 1 and Website 2 Side-by-Side (filtered by org membership) */}
+        <div
+          className={
+            showVitCard && showVivexaCard
+              ? "grid gap-6 lg:grid-cols-2"
+              : "grid gap-6 max-w-2xl"
+          }
+        >
           {/* Website 1: Vivexa Institute of Technology */}
+          {showVitCard ? (
           <Card className="overflow-hidden border-border/90 shadow-soft">
             <div className="h-1.5 w-full brand-gradient" />
             <CardHeader className="pb-4">
@@ -332,8 +366,10 @@ export default function UnifiedOverviewPage() {
               )}
             </CardContent>
           </Card>
+          ) : null}
 
           {/* Website 2: Vivexa Tech */}
+          {showVivexaCard ? (
           <Card className="overflow-hidden border-border/90 shadow-soft">
             <div className="h-1.5 w-full bg-teal-700" />
             <CardHeader className="pb-4">
@@ -468,6 +504,7 @@ export default function UnifiedOverviewPage() {
               )}
             </CardContent>
           </Card>
+          ) : null}
         </div>
 
         {/* Shared Cloudinary & Isolation Summary */}

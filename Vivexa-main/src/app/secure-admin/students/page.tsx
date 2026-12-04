@@ -18,8 +18,9 @@ import { subscribeToCourses } from "@/lib/vit/courseService";
 import { adminApi } from "@/lib/vit/adminApi";
 import type { Course } from "@/types/course";
 import { btnPrimary, inputClass } from "@/lib/vit/theme";
+import { formatReadableDateSafe, validateStudentDob } from "@/lib/date-validation";
 
-type Student = StudentFormData & { id: string; uid?: string; joinDate?: string };
+type Student = StudentFormData & { id: string; uid?: string; joinDate?: string; dob?: string };
 
 export default function StudentsPage() {
   const { user } = useAuth();
@@ -69,11 +70,17 @@ export default function StudentsPage() {
 
   const handleEdit = async (data: StudentFormData) => {
     if (!editStudent) return;
+    const dobCheck = validateStudentDob(data.dob);
+    if (!dobCheck.valid) {
+      showToast("error", dobCheck.error || "Invalid date of birth.");
+      return;
+    }
     setSaving(true);
     try {
       await updateDoc(doc(getVitDb(), "students", editStudent.id), {
         fullName: data.fullName.trim(),
         parentName: data.parentName.trim() || null,
+        dob: dobCheck.normalized,
         email: data.email.trim().toLowerCase(),
         phone: data.phone.trim(),
         course: data.course.trim(),
@@ -211,6 +218,11 @@ export default function StudentsPage() {
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-900">{s.fullName}</p>
                       {s.parentName && <p className="text-xs text-slate-400">Parent: {s.parentName}</p>}
+                      {s.dob && (
+                        <p className="text-xs text-slate-500">
+                          DOB: {formatReadableDateSafe(s.dob)}
+                        </p>
+                      )}
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-mono text-sm text-[#6C3CE9]">{s.studentId || s.id}</p>

@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, IdCard, Pencil } from "lucide-react";
+import { ArrowLeft, Award, IdCard, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import {
+  downloadInternshipCertificatePdf,
+} from "@/lib/internship-letter-client";
+import { useAuth } from "@/contexts/auth-context";
+import { IssueInternshipLetterDialog } from "@/components/employees/issue-internship-letter-dialog";
+import { formatReadableDateSafe } from "@/lib/date-validation";
 import { PageTransition } from "@/components/layout/page-transition";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -18,9 +25,12 @@ import type { Employee } from "@/types/employee";
 export default function EmployeeDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { can } = useAuth();
+  const canWrite = can("employees", "write");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
   const [idOpen, setIdOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,17 +71,48 @@ export default function EmployeeDetailPage() {
               Back
             </Link>
           </Button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {employee.employeeType === "Intern" ? (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    if (employee.latestInternshipCertificateId) {
+                      await downloadInternshipCertificatePdf(
+                        employee.latestInternshipCertificateId,
+                        "download",
+                      );
+                    } else if (canWrite) {
+                      setIssueOpen(true);
+                    }
+                  } catch (err) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to handle internship letter",
+                    );
+                  }
+                }}
+                disabled={!employee.latestInternshipCertificateId && !canWrite}
+              >
+                <Award className="h-4 w-4" />
+                {employee.latestInternshipCertificateId
+                  ? `Download ${employee.latestInternshipCertificateId}`
+                  : "Issue Internship Letter"}
+              </Button>
+            ) : null}
             <Button variant="outline" onClick={() => setIdOpen(true)}>
               <IdCard className="h-4 w-4" />
               ID Card
             </Button>
-            <Button asChild>
-              <Link href={`/employees/${employee.employeeId}/edit`}>
-                <Pencil className="h-4 w-4" />
-                Edit
-              </Link>
-            </Button>
+            {canWrite ? (
+              <Button asChild>
+                <Link href={`/employees/${employee.employeeId}/edit`}>
+                  <Pencil className="h-4 w-4" />
+                  {employee.employeeType === "Intern" ? "Edit Intern" : "Edit"}
+                </Link>
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -108,16 +149,77 @@ export default function EmployeeDetailPage() {
                     {employee.employeeType}
                   </Badge>
                   <Badge
-                    variant={employee.status === "Active" ? "success" : "warning"}
+                    variant={
+                      employee.status === "Active"
+                        ? "success"
+                        : employee.status === "Internship Completed"
+                          ? "default"
+                          : "warning"
+                    }
                   >
                     {employee.status}
                   </Badge>
+                  {employee.employeeType === "Intern" &&
+                  employee.internshipShift ? (
+                    <Badge variant="outline">{employee.internshipShift}</Badge>
+                  ) : null}
                 </div>
               </div>
             </div>
           </CardHeader>
           <CardContent>
             <dl className="grid gap-4 sm:grid-cols-2">
+              {employee.department ? (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Department
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium">{employee.department}</dd>
+                </div>
+              ) : null}
+              {employee.employeeType === "Intern" ? (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Internship Shift
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium">
+                    {employee.internshipShift || "Not assigned"}
+                  </dd>
+                </div>
+              ) : null}
+              {employee.employeeType === "Intern" &&
+              (employee.internshipStartDate || employee.internshipEndDate) ? (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Internship Period
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium">
+                    {employee.internshipStartDate
+                      ? formatReadableDateSafe(employee.internshipStartDate.slice(0, 10))
+                      : formatDate(employee.joinedDate)}{" "}
+                    –{" "}
+                    {employee.internshipEndDate
+                      ? formatReadableDateSafe(employee.internshipEndDate.slice(0, 10))
+                      : "Ongoing"}
+                  </dd>
+                </div>
+              ) : null}
+              {employee.latestInternshipCertificateId ? (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Internship Certificate ID
+                  </dt>
+                  <dd className="mt-1 font-mono text-sm font-semibold text-primary">
+                    <Link
+                      href={`/verify/${employee.latestInternshipCertificateId}`}
+                      target="_blank"
+                      className="hover:underline"
+                    >
+                      {employee.latestInternshipCertificateId}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Phone
@@ -156,6 +258,30 @@ export default function EmployeeDetailPage() {
           open={idOpen}
           onOpenChange={setIdOpen}
           onEmployeeUpdated={setEmployee}
+        />
+
+        <IssueInternshipLetterDialog
+          open={issueOpen}
+          onOpenChange={setIssueOpen}
+          fixedIntern={employee}
+          onIssued={async (res) => {
+            setEmployee((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: "Internship Completed",
+                    department: res.record.departmentSnapshot,
+                    internshipStartDate: res.record.startDateSnapshot,
+                    internshipEndDate: res.record.endDateSnapshot,
+                    latestInternshipCertificateId: res.record.certificateId,
+                  }
+                : prev,
+            );
+            await downloadInternshipCertificatePdf(
+              res.record.certificateId,
+              "download",
+            );
+          }}
         />
       </div>
     </PageTransition>

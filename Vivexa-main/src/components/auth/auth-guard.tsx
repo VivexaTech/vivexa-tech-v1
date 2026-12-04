@@ -1,24 +1,37 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { ShieldAlert, LogOut, GraduationCap } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
+import { useAuth as useVitAuth } from "@/context/vit/AuthContext";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { ShieldAlert, LogOut } from "lucide-react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { user, adminUser, isDeactivated, loading, logout } = useAuth();
+  const {
+    user,
+    adminUser,
+    isDeactivated,
+    hasVivexaAccess,
+    hasVitAccess,
+    loading,
+    logout,
+  } = useAuth();
+  const { user: vitUser, loading: vitLoading } = useVitAuth();
   const router = useRouter();
   const pathname = usePathname();
 
+  const hasAnySession = Boolean(user || vitUser);
+
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && !vitLoading && !hasAnySession) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
-  }, [loading, user, router, pathname]);
+  }, [loading, vitLoading, hasAnySession, router, pathname]);
 
-  if (loading) {
+  if (loading || (vitLoading && !user)) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="w-full max-w-md space-y-4">
@@ -30,9 +43,9 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return null;
+  if (!hasAnySession) return null;
 
-  if (isDeactivated) {
+  if (isDeactivated || !hasVivexaAccess) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
         <div className="w-full max-w-md rounded-2xl border border-destructive/20 bg-card p-8 text-center shadow-lift">
@@ -40,16 +53,38 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             <ShieldAlert className="h-7 w-7" />
           </div>
           <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
-            Account Access Suspended
+            {isDeactivated
+              ? "Account Access Suspended"
+              : "Vivexa Tech Access Restricted"}
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Your admin user account status is currently marked as{" "}
-            <span className="font-semibold text-destructive uppercase">
-              {adminUser?.status || "inactive"}
-            </span>
-            . Access to administrative tools has been restricted by the system administrator.
+            {isDeactivated ? (
+              <>
+                Your account status is currently marked as{" "}
+                <span className="font-semibold text-destructive uppercase">
+                  {adminUser?.status || "inactive"}
+                </span>
+                . Access to administrative tools has been restricted by the Super Administrator.
+              </>
+            ) : (
+              <>
+                Your account is not assigned to{" "}
+                <span className="font-semibold text-foreground">
+                  Website 2 (Vivexa Tech)
+                </span>
+                .
+              </>
+            )}
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-col gap-2">
+            {!isDeactivated && (hasVitAccess || vitUser) ? (
+              <Button asChild className="w-full">
+                <Link href="/secure-admin">
+                  <GraduationCap className="mr-2 h-4 w-4" />
+                  Open Website 1 (VIT)
+                </Link>
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               className="w-full"

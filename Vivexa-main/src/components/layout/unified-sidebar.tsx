@@ -113,6 +113,8 @@ const VIVEXA_NAV_GROUPS: { label: string; items: VivexaNavItem[] }[] = [
     items: [
       { href: "/employees", label: "Employees", icon: Users, match: "/employees", module: "employees" },
       { href: "/employees/new", label: "Add Employee", icon: Plus, module: "employees", writeRequired: true },
+      { href: "/employees/internship-letters", label: "Internship Letters", icon: Award, match: "/employees/internship-letters", module: "employees" },
+      { href: "/employees/internship-letters/template", label: "Letter Template", icon: PenLine, module: "employees", writeRequired: true },
     ],
   },
   {
@@ -144,11 +146,23 @@ function isVivexaItemActive(pathname: string, href: string, match?: string) {
   if (href === "/dashboard") return pathname === href;
   if (
     href === "/employees/new" ||
+    href === "/employees/internship-letters/template" ||
     href === "/blogs/new" ||
     href === "/users/new" ||
     href === "/departments/new"
   ) {
     return pathname === href;
+  }
+  if (href === "/employees") {
+    return (
+      pathname === "/employees" ||
+      (pathname.startsWith("/employees/") &&
+        pathname !== "/employees/new" &&
+        !pathname.startsWith("/employees/internship-letters"))
+    );
+  }
+  if (href === "/employees/internship-letters") {
+    return pathname === "/employees/internship-letters";
   }
   if (match) {
     return pathname === match || pathname.startsWith(`${match}/`);
@@ -165,10 +179,28 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const {
     user: vivexaUser,
     adminUser: vivexaAdmin,
+    unifiedSession,
     isSuperAdmin: vivexaSuperAdmin,
+    isPrimarySuperAdmin,
+    isGlobalSuperAdmin,
+    hasVivexaAccess,
+    hasVitAccess,
     can: vivexaCan,
     logout: vivexaLogout,
   } = useVivexaAuth();
+
+  const anySignedIn = Boolean(vivexaUser || vitUser);
+  const vitAllowed =
+    !anySignedIn ||
+    isPrimarySuperAdmin ||
+    isGlobalSuperAdmin ||
+    (unifiedSession ? hasVitAccess : Boolean(vitUser));
+  const vivexaAllowed =
+    !anySignedIn ||
+    isPrimarySuperAdmin ||
+    isGlobalSuperAdmin ||
+    (unifiedSession ? hasVivexaAccess : Boolean(vivexaUser));
+  const canManageUnifiedUsers = Boolean(isPrimarySuperAdmin || isGlobalSuperAdmin);
 
   const [vitOpenOverride, setVitOpenOverride] = useState<boolean | null>(null);
   const [vitMoreOpen, setVitMoreOpen] = useState(false);
@@ -213,9 +245,13 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   const activeVitPendingCount =
     vitUser?.role === "Super Admin" ? vitPendingCount : 0;
-  const activeVivexaPendingCount = vivexaUser ? vivexaPendingCount : 0;
+  const activeVivexaPendingCount = vivexaUser && vivexaAllowed ? vivexaPendingCount : 0;
 
-  const vitNav = getNavForRole(vitUser?.role);
+  const vitNav = getNavForRole(
+    vitUser?.role,
+    vitUser?.vitPermissions,
+    vitUser?.email,
+  );
   const vivexaGroups = VIVEXA_NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
@@ -280,6 +316,7 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
 
         {/* Website 1: Vivexa Institute of Technology */}
+        {vitAllowed ? (
         <div className="rounded-2xl border border-border/80 bg-muted/25 p-2">
           <button
             type="button"
@@ -402,8 +439,10 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           ) : null}
         </div>
+        ) : null}
 
         {/* Website 2: Vivexa Tech */}
+        {vivexaAllowed ? (
         <div className="rounded-2xl border border-border/80 bg-muted/25 p-2">
           <button
             type="button"
@@ -501,6 +540,29 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           ) : null}
         </div>
+        ) : null}
+
+        {/* Unified Multi-Org User Management (Global/Primary Super Admin only) */}
+        {canManageUnifiedUsers ? (
+          <Link
+            href="/global-settings/users"
+            onClick={onNavigate}
+            className={cn(
+              "flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all",
+              pathname.startsWith("/global-settings/users")
+                ? "bg-slate-900 text-white shadow-soft"
+                : "text-secondary-foreground hover:bg-muted",
+            )}
+          >
+            <span className="flex items-center gap-3 truncate">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span className="truncate">Unified Users</span>
+            </span>
+            <Badge variant="outline" className="text-[10px]">
+              Both Orgs
+            </Badge>
+          </Link>
+        ) : null}
 
         {/* Global Settings */}
         <Link
@@ -508,7 +570,7 @@ export function UnifiedSidebar({ onNavigate }: { onNavigate?: () => void }) {
           onClick={onNavigate}
           className={cn(
             "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all",
-            scope === "global-settings"
+            scope === "global-settings" && !pathname.startsWith("/global-settings/users")
               ? "bg-slate-900 text-white shadow-soft"
               : "text-secondary-foreground hover:bg-muted",
           )}

@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminNotTrainerRequest } from "@/lib/vit/verifyAdminRequest";
+import { verifyAdminNotTrainerRequest, VitAuthError } from "@/lib/vit/verifyAdminRequest";
 import { getAdminAuth, getAdminDb } from "@/lib/vit/firebaseAdmin";
+import {
+  getAdminAuth as getVivexaAdminAuth,
+  getAdminDb as getVivexaAdminDb,
+  isVivexaAdminConfigured,
+} from "@/lib/firebase/admin";
+import {
+  isPrimarySuperAdminEmail,
+  UNIFIED_USERS_COLLECTION,
+} from "@/lib/unified-constants";
 import { FieldValue } from "firebase-admin/firestore";
 import { generateSecurePassword, validatePasswordStrength } from "@/lib/vit/passwordUtils";
 import { logServerAudit } from "@/lib/vit/serverAudit";
@@ -34,6 +43,12 @@ export async function POST(request: NextRequest) {
       .toLowerCase();
     if (!fullName?.trim() || !emailLower) {
       return NextResponse.json({ error: "Full name and email are required." }, { status: 400 });
+    }
+    if (isPrimarySuperAdminEmail(emailLower)) {
+      return NextResponse.json(
+        { error: "Primary Super Admin permissions are managed globally and cannot be overwritten here." },
+        { status: 403 },
+      );
     }
 
     const allowedRoles =
@@ -103,6 +118,52 @@ export async function POST(request: NextRequest) {
       details: `${role} account created — ${fullName.trim()}`,
     });
 
+    if (isVivexaAdminConfigured()) {
+      const vivexaDb = getVivexaAdminDb();
+      const vivexaAuth = getVivexaAdminAuth();
+      if (vivexaDb && vivexaAuth) {
+        try {
+          let vUid: string | null = null;
+          try {
+            const vRec = await vivexaAuth.getUserByEmail(emailLower);
+            vUid = vRec.uid;
+          } catch {
+            // Optional Vivexa Auth record created upon unified sync or first login
+          }
+          const unifiedRef = vivexaDb.collection(UNIFIED_USERS_COLLECTION).doc(emailLower);
+          const uSnap = await unifiedRef.get();
+          const uData = uSnap.exists ? (uSnap.data() as Record<string, unknown>) : null;
+          const orgs = (uData?.organizations as Record<string, unknown>) || {};
+          await unifiedRef.set(
+            {
+              email: emailLower,
+              displayName: fullName.trim(),
+              ...(vUid ? { primaryAuthUid: vUid } : {}),
+              vitAuthUid: uid,
+              status: uData?.status || status,
+              isPrimarySuperAdmin: false,
+              isGlobalSuperAdmin: Boolean(uData?.isGlobalSuperAdmin),
+              organizations: {
+                vivexa: orgs.vivexa || { enabled: false, isSuperAdmin: false, departments: [] },
+                vit: {
+                  enabled: status === "active",
+                  role,
+                  staffId,
+                  assignedBatchIds: [],
+                },
+              },
+              createdAt: uData?.createdAt || new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              createdBy: uData?.createdBy || performer.email,
+            },
+            { merge: true },
+          );
+        } catch (syncErr) {
+          console.error("Unified directory sync warning (VIT user create):", syncErr);
+        }
+      }
+    }
+
     return NextResponse.json({
       success: true,
       email: emailLower,
@@ -113,6 +174,9 @@ export async function POST(request: NextRequest) {
       message: "User created. Share credentials securely. Password change required on first login.",
     });
   } catch (error) {
+    if (error instanceof VitAuthError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to create user";
     const status = message.includes("Forbidden") ? 403 : message.includes("Unauthorized") ? 401 : 500;
     return NextResponse.json({ error: message }, { status });

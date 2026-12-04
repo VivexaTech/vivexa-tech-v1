@@ -60,6 +60,8 @@ export default function GlobalSettingsPage() {
   const {
     user: vivexaUser,
     adminUser: vivexaAdmin,
+    isPrimarySuperAdmin,
+    isGlobalSuperAdmin,
     logout: vivexaLogout,
   } = useVivexaAuth();
   const [status, setStatus] = useState<SystemStatus | null>(null);
@@ -86,6 +88,29 @@ export default function GlobalSettingsPage() {
             shared Cloudinary storage, and existing hosting endpoints.
           </p>
         </div>
+
+        {isPrimarySuperAdmin || isGlobalSuperAdmin ? (
+          <Card className="border-primary/25 bg-primary/[0.03]">
+            <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-primary" />
+                  <h2 className="font-semibold text-foreground">
+                    Unified Super Admin &amp; Multi-Org User Directory
+                  </h2>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Manage single login identities, assign access across Vivexa Tech &amp; VIT independently, suspend accounts, or migrate existing users.
+                </p>
+              </div>
+              <Button asChild size="sm">
+                <Link href="/global-settings/users">
+                  Open Unified User Management
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
 
         {status && !status.isolated ? (
           <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminNotTrainerRequest, verifySuperAdminRequest } from "@/lib/vit/verifyAdminRequest";
+import { verifyAdminNotTrainerRequest, verifySuperAdminRequest, VitAuthError } from "@/lib/vit/verifyAdminRequest";
 import { getAdminAuth, getAdminDb } from "@/lib/vit/firebaseAdmin";
+import { validateStudentDob } from "@/lib/date-validation";
 import { FieldValue } from "firebase-admin/firestore";
 
 export const runtime = "nodejs";
@@ -12,6 +13,15 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     await verifyAdminNotTrainerRequest(request);
     const { studentId } = await params;
     const body = await request.json();
+
+    if (body.dob !== undefined) {
+      const dobCheck = validateStudentDob(body.dob);
+      if (!dobCheck.valid) {
+        return NextResponse.json({ error: dobCheck.error }, { status: 400 });
+      }
+      body.dob = dobCheck.normalized;
+    }
+
     const db = getAdminDb();
     const auth = getAdminAuth();
 
@@ -27,6 +37,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const allowed = [
       "fullName",
       "parentName",
+      "dob",
       "email",
       "phone",
       "course",
@@ -54,6 +65,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof VitAuthError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Update failed";
     return NextResponse.json({ error: message }, { status: 500 });
   }

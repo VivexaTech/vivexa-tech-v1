@@ -47,6 +47,7 @@ export type CreateAdmissionPayload = {
   fullName: string;
   parentName?: string;
   fatherName?: string;
+  dob?: string;
   email: string;
   phone: string;
   password?: string;

@@ -14,6 +14,7 @@ import {
 import type { User } from "firebase/auth";
 import { getClientDb } from "./client";
 import { ADMIN_USERS_COLLECTION } from "@/lib/constants";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 import type { AdminUser, AdminUserFormData, UserStatus } from "@/types/auth";
 import { logAuditEvent } from "./audit";
 
@@ -179,8 +180,8 @@ export async function deleteAdminUser(
 ): Promise<void> {
   const db = getClientDb();
   const target = await getAdminUser(userId);
-  if (target?.isSuperAdmin) {
-    throw new Error("Primary super administrator cannot be deleted.");
+  if (target?.isSuperAdmin || isPrimarySuperAdminEmail(target?.email)) {
+    throw new Error("Super administrator cannot be deleted.");
   }
 
   await deleteDoc(doc(db, ADMIN_USERS_COLLECTION, userId));
@@ -200,34 +201,66 @@ export async function deleteAdminUser(
 }
 
 /**
- * Ensures the currently logged-in Firebase user has an active record in `admin_users`.
- * If no users exist in the collection yet, this user becomes the primary Super Administrator!
+ * Resolves the active administrator profile for a signed-in Vivexa Firebase user.
+ * Never resurrects suspended/deleted accounts; only bootstraps the Primary Super Admin
+ * (`vivek38@gmail.com`) or the very first system user when `admin_users` is completely empty.
  */
-export async function ensurePrimaryAdmin(firebaseUser: User): Promise<AdminUser> {
+export async function ensurePrimaryAdmin(
+  firebaseUser: User,
+): Promise<AdminUser | null> {
   const db = getClientDb();
+  const emailLower = (firebaseUser.email || "").trim().toLowerCase();
+  const isPrimary = isPrimarySuperAdminEmail(emailLower);
+
   const userRef = doc(db, ADMIN_USERS_COLLECTION, firebaseUser.uid);
   const snap = await getDoc(userRef);
 
   if (snap.exists()) {
-    // Update lastLoginAt
-    await updateDoc(userRef, {
-      lastLoginAt: serverTimestamp(),
-    });
-    return mapAdminUser(snap.id, snap.data() as Record<string, unknown>);
+    const mapped = mapAdminUser(snap.id, snap.data() as Record<string, unknown>);
+    if (isPrimary) {
+      await updateDoc(userRef, {
+        status: "active",
+        isSuperAdmin: true,
+        lastLoginAt: serverTimestamp(),
+      });
+      return {
+        ...mapped,
+        status: "active",
+        isSuperAdmin: true,
+        departments: mapped.departments.length ? mapped.departments : ["management"],
+      };
+    }
+    if (mapped.status === "active") {
+      await updateDoc(userRef, { lastLoginAt: serverTimestamp() });
+    }
+    return mapped;
   }
 
-  // Check if any admin users exist at all
   const allSnap = await getDocs(collection(db, ADMIN_USERS_COLLECTION));
   const isFirstUser = allSnap.empty;
 
+  if (!isPrimary && !isFirstUser) {
+    return null;
+  }
+
   const newUser: AdminUser = {
     id: firebaseUser.uid,
-    email: (firebaseUser.email || "").toLowerCase(),
-    displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Administrator",
-    departments: isFirstUser ? ["management"] : [],
+    email: emailLower,
+    displayName:
+      firebaseUser.displayName ||
+      (isPrimary ? "Vivek (Super Admin)" : emailLower.split("@")[0] || "Administrator"),
+    departments: ["management"],
     status: "active",
-    isSuperAdmin: isFirstUser, // First user is automatically primary Super Administrator
+    isSuperAdmin: true,
     permissions: {},
+    capabilities: {
+      canDelete: true,
+      canPublish: true,
+      canApprove: true,
+      canExport: true,
+      canManageSettings: true,
+      canManageUsers: true,
+    },
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     lastLoginAt: new Date().toISOString(),
@@ -240,6 +273,7 @@ export async function ensurePrimaryAdmin(firebaseUser: User): Promise<AdminUser>
     status: newUser.status,
     isSuperAdmin: newUser.isSuperAdmin,
     permissions: {},
+    capabilities: newUser.capabilities,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     lastLoginAt: serverTimestamp(),

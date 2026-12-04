@@ -2,19 +2,33 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, User, signOut as firebaseSignOut } from "firebase/auth";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { getVitAuth, getVitDb, isVitFirebaseConfigured } from "@/lib/vit/firebase";
 import { logAudit } from "@/lib/vit/auditService";
 import { normalizeRole } from "@/lib/vit/rbac";
-import type { UserRole } from "@/types/rbac";
+import {
+  isPrimarySuperAdminEmail,
+  VIT_ALL_PERMISSIONS,
+} from "@/lib/unified-constants";
+import {
+  getCachedUnifiedSession,
+  signOutUnified,
+  syncUnifiedSessionWithToken,
+} from "@/lib/unified-session-client";
+import type { Permission, UserRole } from "@/types/rbac";
+import type { UnifiedSessionInfo } from "@/types/unified-auth";
 
 export interface CustomUser extends User {
   role?: UserRole | string;
+  roleLabel?: string;
+  vitPermissions?: Permission[];
   fullName?: string;
   assignedBatchIds?: string[];
   userDocId?: string;
   staffId?: string;
   mustChangePassword?: boolean;
+  isPrimarySuperAdmin?: boolean;
+  isGlobalSuperAdmin?: boolean;
 }
 
 interface AuthContextType {
@@ -33,30 +47,119 @@ const AuthContext = createContext<AuthContextType>({
 
 async function loadAdminProfile(currentUser: User): Promise<CustomUser | null> {
   if (!currentUser.email) return null;
+  const emailLower = currentUser.email.trim().toLowerCase();
+  const isPrimary = isPrimarySuperAdminEmail(emailLower);
 
-  const q = query(collection(getVitDb(), "users"), where("email", "==", currentUser.email));
-  const querySnapshot = await getDocs(q);
+  let unifiedSession: UnifiedSessionInfo | null = getCachedUnifiedSession();
+  if (!unifiedSession || unifiedSession.email !== emailLower) {
+    try {
+      const token = await currentUser.getIdToken();
+      const synced = await syncUnifiedSessionWithToken(token, emailLower);
+      unifiedSession = synced.session;
+    } catch (err) {
+      if (!isPrimary) {
+        console.warn("Unified session verification rejected VIT user:", err);
+        return null;
+      }
+    }
+  }
 
-  if (querySnapshot.empty) return null;
+  if (unifiedSession) {
+    const isGlobal = unifiedSession.isPrimarySuperAdmin || unifiedSession.isGlobalSuperAdmin;
+    const canEnterVit =
+      isPrimary ||
+      (unifiedSession.status === "active" &&
+        (isGlobal || unifiedSession.organizations.vit.enabled));
+    if (!canEnterVit) {
+      return null;
+    }
+  }
 
-  const userDoc = querySnapshot.docs[0];
-  const userData = userDoc.data();
+  let userData: Record<string, unknown> | null = null;
+  let userDocId = emailLower;
 
-  if (userData.status !== "active") return null;
+  try {
+    const vitDb = getVitDb();
+    const directSnap = await getDoc(doc(vitDb, "users", emailLower));
+    if (directSnap.exists()) {
+      userData = directSnap.data() as Record<string, unknown>;
+      userDocId = directSnap.id;
+    } else {
+      const q = query(collection(vitDb, "users"), where("email", "==", emailLower));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        userData = snap.docs[0].data() as Record<string, unknown>;
+        userDocId = snap.docs[0].id;
+      } else if (currentUser.email !== emailLower) {
+        const qRaw = query(collection(vitDb, "users"), where("email", "==", currentUser.email));
+        const rawSnap = await getDocs(qRaw);
+        if (!rawSnap.empty) {
+          userData = rawSnap.docs[0].data() as Record<string, unknown>;
+          userDocId = rawSnap.docs[0].id;
+        }
+      }
+    }
+  } catch (err) {
+    if (!isPrimary && !unifiedSession) {
+      throw err;
+    }
+  }
+
+  if (!isPrimary && userData && userData.status !== "active") {
+    return null;
+  }
+
+  const unifiedVit = unifiedSession?.organizations.vit;
+  const isGlobalSuper = Boolean(
+    isPrimary || unifiedSession?.isGlobalSuperAdmin,
+  );
+
+  if (!isPrimary && !unifiedSession && !userData) {
+    return null;
+  }
 
   const enhancedUser = currentUser as CustomUser;
-  enhancedUser.role = normalizeRole(userData.role);
-  enhancedUser.fullName = userData.fullName;
-  enhancedUser.assignedBatchIds = userData.assignedBatchIds || [];
-  enhancedUser.userDocId = userDoc.id;
-  enhancedUser.staffId = userData.staffId;
-  enhancedUser.mustChangePassword = Boolean(userData.mustChangePassword);
+  enhancedUser.role = isGlobalSuper
+    ? "Super Admin"
+    : normalizeRole(
+        String(unifiedVit?.role || userData?.role || "Admin"),
+        emailLower,
+      );
+  enhancedUser.roleLabel = isPrimary
+    ? "Primary Super Admin"
+    : unifiedVit?.roleLabel ||
+      (typeof userData?.roleLabel === "string" ? userData.roleLabel : undefined);
+  enhancedUser.vitPermissions = isGlobalSuper
+    ? VIT_ALL_PERMISSIONS
+    : Array.isArray(unifiedVit?.permissions)
+      ? unifiedVit.permissions
+      : Array.isArray(userData?.vitPermissions)
+        ? (userData.vitPermissions as Permission[])
+        : undefined;
+  enhancedUser.fullName = String(
+    userData?.fullName ||
+      unifiedSession?.displayName ||
+      currentUser.displayName ||
+      (isPrimary ? "Vivek (Super Admin)" : emailLower),
+  );
+  enhancedUser.assignedBatchIds = Array.isArray(unifiedVit?.assignedBatchIds)
+    ? unifiedVit.assignedBatchIds
+    : Array.isArray(userData?.assignedBatchIds)
+      ? userData.assignedBatchIds.map(String)
+      : [];
+  enhancedUser.userDocId = userDocId;
+  enhancedUser.staffId =
+    unifiedVit?.staffId ||
+    (typeof userData?.staffId === "string" ? userData.staffId : undefined);
+  enhancedUser.mustChangePassword = Boolean(userData?.mustChangePassword);
+  enhancedUser.isPrimarySuperAdmin = isPrimary;
+  enhancedUser.isGlobalSuperAdmin = isGlobalSuper;
   return enhancedUser;
 }
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<CustomUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => isVitFirebaseConfigured());
 
   const refreshProfile = useCallback(async () => {
     if (!isVitFirebaseConfigured()) {
@@ -84,7 +187,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     if (!isVitFirebaseConfigured()) {
-      setLoading(false);
       return;
     }
 
@@ -96,14 +198,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (profile) {
             setUser(profile);
             if (!profile.mustChangePassword) {
-              await logAudit(profile, "login");
+              await logAudit(profile, "login").catch(() => {});
             }
           } else {
             await firebaseSignOut(vitAuth);
             setUser(null);
           }
         } catch (error) {
-          console.error("Error fetching user role:", error);
+          console.error("Error fetching VIT user profile:", error);
           await firebaseSignOut(vitAuth);
           setUser(null);
         }
@@ -118,9 +220,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const logout = async () => {
     try {
-      if (!isVitFirebaseConfigured()) return;
-      await logAudit(user, "logout");
-      await firebaseSignOut(getVitAuth());
+      await logAudit(user, "logout").catch(() => {});
+      await signOutUnified();
       setUser(null);
     } catch (error) {
       console.error("Failed to log out", error);

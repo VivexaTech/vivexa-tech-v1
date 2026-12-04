@@ -1,13 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminNotTrainerRequest } from "@/lib/vit/verifyAdminRequest";
+import { verifyAdminNotTrainerRequest, VitAuthError } from "@/lib/vit/verifyAdminRequest";
 import { getAdminAuth, getAdminDb } from "@/lib/vit/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
 import { generateSecurePassword, validatePasswordStrength } from "@/lib/vit/passwordUtils";
 import { logServerAudit } from "@/lib/vit/serverAudit";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 
 export const runtime = "nodejs";
 
 type Params = { params: Promise<{ userId: string }> };
+
+function resolveErrorStatus(error: unknown): { status: number; message: string } {
+  if (error instanceof VitAuthError) {
+    return { status: error.status, message: error.message };
+  }
+  const message = error instanceof Error ? error.message : "Password reset failed";
+  if (message.startsWith("Unauthorized")) return { status: 401, message };
+  if (message.startsWith("Forbidden")) return { status: 403, message };
+  if (message.startsWith("Server configuration")) return { status: 503, message };
+  return { status: 500, message };
+}
 
 export async function POST(request: NextRequest, { params }: Params) {
   try {
@@ -16,26 +28,53 @@ export async function POST(request: NextRequest, { params }: Params) {
     const body = await request.json().catch(() => ({}));
     const { password, useGeneratedPassword = true } = body;
 
-    const emailKey = decodeURIComponent(userId).toLowerCase();
+    const emailKey = decodeURIComponent(userId).trim().toLowerCase();
+    if (isPrimarySuperAdminEmail(emailKey) && !isPrimarySuperAdminEmail(performer.email)) {
+      return NextResponse.json(
+        { error: "Forbidden: Only Primary Super Admin can reset Primary Super Admin password." },
+        { status: 403 },
+      );
+    }
+
     const db = getAdminDb();
     const auth = getAdminAuth();
 
-    const userSnap = await db.collection("users").doc(emailKey).get();
+    let userSnap = await db.collection("users").doc(emailKey).get();
+    if (!userSnap.exists) {
+      const fallback = await db
+        .collection("users")
+        .where("email", "==", emailKey)
+        .limit(1)
+        .get();
+      if (!fallback.empty) {
+        userSnap = fallback.docs[0];
+      }
+    }
+
     if (!userSnap.exists) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
 
     const userData = userSnap.data()!;
     if (userData.email === performer.email) {
-      return NextResponse.json({ error: "Use Change Password to update your own password." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Use Change Password to update your own password." },
+        { status: 400 },
+      );
     }
     if (performer.role !== "Super Admin" && userData.role === "Super Admin") {
-      return NextResponse.json({ error: "Only Super Admin can reset Super Admin passwords." }, { status: 403 });
+      return NextResponse.json(
+        { error: "Only Super Admin can reset Super Admin passwords." },
+        { status: 403 },
+      );
     }
 
     const uid = userData.uid as string;
     if (!uid) {
-      return NextResponse.json({ error: "User has no linked Firebase Auth account." }, { status: 400 });
+      return NextResponse.json(
+        { error: "User has no linked Firebase Auth account." },
+        { status: 400 },
+      );
     }
 
     let temporaryPassword = "";
@@ -70,8 +109,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       message: "Password reset. User must change password on next login.",
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Password reset failed";
-    const status = message.includes("Forbidden") ? 403 : 500;
+    const { status, message } = resolveErrorStatus(error);
     return NextResponse.json({ error: message }, { status });
   }
 }

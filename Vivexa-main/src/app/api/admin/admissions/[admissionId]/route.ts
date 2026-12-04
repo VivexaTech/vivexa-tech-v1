@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminNotTrainerRequest } from "@/lib/vit/verifyAdminRequest";
 import { getAdminDb, isAdminConfigured } from "@/lib/vit/firebaseAdmin";
+import { validateStudentDob } from "@/lib/date-validation";
 import { FieldValue } from "firebase-admin/firestore";
 
 export const runtime = "nodejs";
@@ -35,10 +36,19 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       updatedAt: FieldValue.serverTimestamp(),
     };
 
+    if (body.dob !== undefined) {
+      const dobCheck = validateStudentDob(body.dob);
+      if (!dobCheck.valid) {
+        return NextResponse.json({ error: dobCheck.error }, { status: 400 });
+      }
+      body.dob = dobCheck.normalized;
+    }
+
     const admissionFields = [
       "fullName",
       "parentName",
       "fatherName",
+      "dob",
       "email",
       "phone",
       "qualification",
@@ -84,6 +94,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         const studentFields = [
           "fullName",
           "parentName",
+          "dob",
           "phone",
           "qualification",
           "address",

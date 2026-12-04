@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PermissionMatrix } from "@/components/shared/permission-matrix";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 import type { AdminUser, AdminUserFormData, AppModule, PermissionLevel, UserStatus } from "@/types/auth";
 import type { Department } from "@/types/department";
 
@@ -179,7 +180,8 @@ export function UserForm({
             <div className="space-y-2">
               <Label>Account Status</Label>
               <Select
-                value={status}
+                value={isPrimarySuperAdminEmail(initialData?.email) ? "active" : status}
+                disabled={isPrimarySuperAdminEmail(initialData?.email)}
                 onValueChange={(val) => setValue("status", val as UserStatus, { shouldValidate: true })}
               >
                 <SelectTrigger>
@@ -244,7 +246,8 @@ export function UserForm({
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                  checked={isSuperAdmin}
+                  checked={isPrimarySuperAdminEmail(initialData?.email) ? true : isSuperAdmin}
+                  disabled={isPrimarySuperAdminEmail(initialData?.email)}
                   onChange={(e) => setValue("isSuperAdmin", e.target.checked)}
                 />
                 <div>
@@ -322,6 +325,7 @@ export function UserForm({
           <PermissionMatrix
             value={overrides}
             onChange={(next) => setOverrides(next)}
+            allowInherit
           />
         </CardContent>
       </Card>

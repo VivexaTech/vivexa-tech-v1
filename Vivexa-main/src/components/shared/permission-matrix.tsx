@@ -15,8 +15,9 @@ import { cn } from "@/lib/utils";
 
 interface PermissionMatrixProps {
   value: Partial<Record<AppModule, PermissionLevel>>;
-  onChange?: (updated: Record<AppModule, PermissionLevel>) => void;
+  onChange?: (updated: Partial<Record<AppModule, PermissionLevel>>) => void;
   readOnly?: boolean;
+  allowInherit?: boolean;
   className?: string;
 }
 
@@ -24,19 +25,23 @@ export function PermissionMatrix({
   value,
   onChange,
   readOnly = false,
+  allowInherit = false,
   className,
 }: PermissionMatrixProps) {
   const currentPermissions = ALL_MODULES.reduce((acc, mod) => {
-    acc[mod] = value[mod] || "none";
+    acc[mod] = value[mod] || (allowInherit ? undefined : "none");
     return acc;
-  }, {} as Record<AppModule, PermissionLevel>);
+  }, {} as Partial<Record<AppModule, PermissionLevel>>);
 
-  const handleLevelChange = (mod: AppModule, level: PermissionLevel) => {
+  const handleLevelChange = (mod: AppModule, level: PermissionLevel | "inherit") => {
     if (!onChange || readOnly) return;
-    onChange({
-      ...currentPermissions,
-      [mod]: level,
-    });
+    const next: Partial<Record<AppModule, PermissionLevel>> = { ...value };
+    if (level === "inherit") {
+      delete next[mod];
+    } else {
+      next[mod] = level;
+    }
+    onChange(next);
   };
 
   const badgeStyle = (level: PermissionLevel) => {
@@ -69,7 +74,9 @@ export function PermissionMatrix({
           <tbody className="divide-y divide-border">
             {APP_MODULE_CONFIG.map((modConfig) => {
               const mod = modConfig.id as AppModule;
-              const level = currentPermissions[mod];
+              const rawLevel = currentPermissions[mod];
+              const level = rawLevel || "none";
+              const selectValue = allowInherit ? (rawLevel ?? "inherit") : level;
               const levelInfo = PERMISSION_LEVEL_LABELS[level];
 
               return (
@@ -88,17 +95,27 @@ export function PermissionMatrix({
                   <td className="px-5 py-4">
                     {readOnly ? (
                       <Badge variant="outline" className={cn("px-2.5 py-1 text-xs font-medium", badgeStyle(level))}>
-                        {levelInfo.label}
+                        {allowInherit && !rawLevel ? "Inherit from Department" : levelInfo.label}
                       </Badge>
                     ) : (
                       <Select
-                        value={level}
-                        onValueChange={(val) => handleLevelChange(mod, val as PermissionLevel)}
+                        value={selectValue}
+                        onValueChange={(val) =>
+                          handleLevelChange(mod, val as PermissionLevel | "inherit")
+                        }
                       >
-                        <SelectTrigger className="w-full max-w-[220px]">
+                        <SelectTrigger className="w-full max-w-[240px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          {allowInherit ? (
+                            <SelectItem value="inherit">
+                              <span className="flex items-center gap-2">
+                                <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                                Inherit from Department
+                              </span>
+                            </SelectItem>
+                          ) : null}
                           <SelectItem value="none">
                             <span className="flex items-center gap-2">
                               <span className="h-2 w-2 rounded-full bg-slate-400" />

@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Users, RefreshCw } from "lucide-react";
+import { Plus, Users, RefreshCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserTable } from "@/components/users/user-table";
 import { ModuleGuard } from "@/components/auth/module-guard";
 import { getAdminUsers } from "@/lib/firebase/admin-users";
 import { getDepartments } from "@/lib/firebase/departments";
+import { useAuth } from "@/contexts/auth-context";
 import type { AdminUser } from "@/types/auth";
 import type { Department } from "@/types/department";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function UsersPage() {
+  const { isPrimarySuperAdmin, isGlobalSuperAdmin } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +53,15 @@ export default function UsersPage() {
               Manage administrative accounts, department roles, and granular module access permissions.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {isPrimarySuperAdmin || isGlobalSuperAdmin ? (
+              <Button variant="outline" asChild>
+                <Link href="/global-settings/users">
+                  <ShieldCheck className="mr-2 h-4 w-4 text-primary" />
+                  Unified Multi-Org Users
+                </Link>
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="icon"

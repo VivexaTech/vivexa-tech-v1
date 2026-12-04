@@ -2,10 +2,12 @@
 
 import { useState, useRef, useEffect } from "react";
 import PageTransition from "@/components/admin/PageTransition";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
   UploadCloud,
   Search,
   CheckCircle,
+  AlertTriangle,
   X,
   Loader2,
 } from "lucide-react";
@@ -18,10 +20,10 @@ import {
   getDocs,
   getDoc,
   doc,
-  orderBy,
-  limit,
 } from "firebase/firestore";
 import { getVitDb } from "@/lib/vit/firebase";
+import { generateCertificateId } from "@/lib/vit/firebaseUtils";
+import { getAppUrl } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { btnPrimary, inputClass, labelClass } from "@/lib/vit/theme";
 import { checkCertificateEligibility, type CertificateEligibility } from "@/lib/vit/certificateEligibility";
@@ -114,6 +116,7 @@ export default function CertificateGeneratorPage() {
   const [fetchError, setFetchError] = useState("");
   const [fetchedStudent, setFetchedStudent] = useState<FetchedStudent | null>(null);
   const [eligibility, setEligibility] = useState<CertificateEligibility | null>(null);
+  const [confirmOverrideOpen, setConfirmOverrideOpen] = useState(false);
   const [instituteSettings, setInstituteSettings] = useState<InstituteSettings>(DEFAULT_SETTINGS);
 
   const [certData, setCertData] = useState(defaultCertData);
@@ -166,33 +169,20 @@ export default function CertificateGeneratorPage() {
       }
       setEligibility(elig);
 
-      const currentYear = new Date().getFullYear();
-      const certsRef = collection(getVitDb(), "certificates");
-
-      const certQuery = query(
-        certsRef,
-        where("certificateId", ">=", `VIT-${currentYear}-`),
-        where("certificateId", "<=", `VIT-${currentYear}-\uf8ff`),
-        orderBy("certificateId", "desc"),
-        limit(1),
-      );
-
-      const certSnap = await getDocs(certQuery);
-      let nextNum = 1;
-
-      if (!certSnap.empty) {
-        const lastId = certSnap.docs[0].data().certificateId;
-        const parts = String(lastId).split("-");
-        if (parts.length === 3) {
-          nextNum = parseInt(parts[2], 10) + 1;
-        }
-      }
-
-      const newCertId = `VIT-${currentYear}-${nextNum.toString().padStart(3, "0")}`;
+      const newCertId = await generateCertificateId();
 
       setFetchedStudent(student);
 
-      const dateISO = toISODate();
+      const existingCompletionRaw = String(
+        student.completionDateISO ||
+          student.completionDate ||
+          (student.enrolledCourse as Record<string, unknown> | undefined)?.completionDate ||
+          (student.enrolledCourse as Record<string, unknown> | undefined)?.completedAt ||
+          "",
+      ).trim();
+      const dateISO = /^\d{4}-\d{2}-\d{2}/.test(existingCompletionRaw)
+        ? existingCompletionRaw.slice(0, 10)
+        : toISODate();
       setCertData({
         name: String(student.fullName || ""),
         course: String(student.course || ""),
@@ -201,7 +191,7 @@ export default function CertificateGeneratorPage() {
         duration: String(student.courseDuration || "6 Months"),
         date: formatCertDate(dateISO),
         dateISO,
-        url: `https://vit.vivexatech.in/verify?id=${newCertId}`,
+        url: `${getAppUrl()}/verify/${newCertId}`,
       });
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -320,36 +310,23 @@ export default function CertificateGeneratorPage() {
       courseId: String(fetchedStudent?.enrolledCourse?.courseId || fetchedStudent?.courseId || ""),
       issueDate: certData.date,
       issueDateISO: certData.dateISO,
+      completionDate: certData.date,
+      completionDateISO: certData.dateISO,
       duration: certData.duration,
       grade: certData.grade,
       certificateImage: imageUrl,
       certificatePdf: pdfUrl,
       verifyUrl: certData.url,
+      overrideWarnings: eligibility?.warnings?.length ? eligibility.warnings : undefined,
     });
     await logAudit(user, "certificate_issued", {
       resource: "certificate",
       resourceId: certData.id,
-      details: `${certData.name} — ${certData.course}`,
+      details: `${certData.name} — ${certData.course}${eligibility?.warnings?.length ? ` (Warnings overridden: ${eligibility.warnings.length})` : ""}`,
     });
   };
 
-  const handleUploadPNG = async () => {
-    if (!eligibility?.eligible) {
-      showToast("error", "Student is not eligible for certificate issuance.");
-      return;
-    }
-    if (!certData.duration.trim()) {
-      showToast("error", "Please enter the course duration.");
-      return;
-    }
-    if (!certData.dateISO || !certData.date) {
-      showToast("error", "Please select the completion date.");
-      return;
-    }
-    if (!certData.grade) {
-      showToast("error", "Please fill the grade manually.");
-      return;
-    }
+  const executeCertificateUpload = async () => {
     setIsProcessing(true);
     try {
       const canvas = await captureCertificate();
@@ -366,6 +343,32 @@ export default function CertificateGeneratorPage() {
       setUploadProgress(0);
       setProcessingState("");
     }
+  };
+
+  const handleUploadPNG = async () => {
+    if (!fetchedStudent) {
+      showToast("error", "Fetch a student record first.");
+      return;
+    }
+    if (!certData.duration.trim()) {
+      showToast("error", "Please enter the course duration.");
+      return;
+    }
+    if (!certData.dateISO || !certData.date) {
+      showToast("error", "Please select the completion date.");
+      return;
+    }
+    if (!certData.grade) {
+      showToast("error", "Please fill the grade manually.");
+      return;
+    }
+
+    if (eligibility && eligibility.warnings.length > 0) {
+      setConfirmOverrideOpen(true);
+      return;
+    }
+
+    await executeCertificateUpload();
   };
 
   const signatureUrl = instituteSettings.authorizedSignatureUrl?.trim() || "";
@@ -486,21 +489,32 @@ export default function CertificateGeneratorPage() {
             </div>
 
             {eligibility && !eligibility.eligible && (
-              <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 space-y-1">
-                <p className="font-semibold">Certificate cannot be issued until all requirements are met:</p>
-                <ul className="list-disc pl-4 space-y-0.5">
-                  {eligibility.reasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-sm text-amber-900 space-y-1.5">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                  Eligibility Warnings (Confirmation Required):
+                </p>
+                <ul className="list-disc pl-5 space-y-1 text-xs">
+                  {!eligibility.feesPaid && (
+                    <li>
+                      Student has pending fee dues (Remaining: ₹
+                      {eligibility.remainingFee.toLocaleString("en-IN")}). You can still issue with confirmation.
+                    </li>
+                  )}
+                  {!eligibility.courseCompleted && (
+                    <li>
+                      Student course progress is {eligibility.courseProgress}% (below 100%). You can still issue with confirmation.
+                    </li>
+                  )}
+                  {!eligibility.testsCompleted && (
+                    <li>Pending tests: {eligibility.pendingTests.join(", ")}</li>
+                  )}
                 </ul>
-                {!eligibility.feesPaid && (
-                  <p className="font-medium pt-1">Certificate cannot be issued until all fee payments are completed.</p>
-                )}
               </div>
             )}
             {eligibility?.eligible && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2">
-                <CheckCircle size={16} /> Student is eligible for certificate issuance.
+                <CheckCircle size={16} /> Student satisfies all standard fee and completion checks.
               </div>
             )}
 
@@ -511,7 +525,7 @@ export default function CertificateGeneratorPage() {
             )}
 
             <div className="flex flex-col gap-3 pt-4 border-t border-slate-100">
-              <button type="button" onClick={handleUploadPNG} disabled={!fetchedStudent || !eligibility?.eligible} className={btnPrimary + " w-full py-3 disabled:opacity-50"}>
+              <button type="button" onClick={handleUploadPNG} disabled={!fetchedStudent || isProcessing} className={btnPrimary + " w-full py-3 disabled:opacity-50"}>
                 <UploadCloud size={18} /> Upload PNG (Cloudinary)
               </button>
             </div>
@@ -695,6 +709,21 @@ export default function CertificateGeneratorPage() {
   }
 `}} />
 
+      <ConfirmDialog
+        open={confirmOverrideOpen}
+        title="Confirm Certificate Issuance"
+        message={[
+          ...(eligibility?.warnings || []),
+          "Existing fee balances and course progress records will remain unchanged.",
+        ].join("\n\n")}
+        confirmLabel="Continue & Issue"
+        loading={isProcessing}
+        onCancel={() => setConfirmOverrideOpen(false)}
+        onConfirm={async () => {
+          setConfirmOverrideOpen(false);
+          await executeCertificateUpload();
+        }}
+      />
     </PageTransition>
   );
 }

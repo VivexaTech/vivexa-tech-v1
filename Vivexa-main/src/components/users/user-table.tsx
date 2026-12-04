@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { getClientAuth } from "@/lib/firebase/client";
 import { deleteAdminUser, updateUserStatus } from "@/lib/firebase/admin-users";
+import { getAnyFirebaseIdToken } from "@/lib/unified-session-client";
+import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 import type { AdminUser, UserStatus } from "@/types/auth";
 import type { Department } from "@/types/department";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +85,27 @@ export function UserTable({ users, departments, onRefresh }: UserTableProps) {
 
   const handleStatusChange = async (userId: string, newStatus: UserStatus) => {
     try {
+      const token = await getAnyFirebaseIdToken();
+      if (token) {
+        const res = await fetch(`/api/vivexa/admin/users/${encodeURIComponent(userId)}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ status: newStatus }),
+        });
+        if (res.status !== 503) {
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.error || "Failed to update status");
+          }
+          toast.success(`User status updated to ${newStatus}`);
+          await onRefresh();
+          return;
+        }
+      }
+
       await updateUserStatus(userId, newStatus, {
         id: currentUser?.id || "unknown",
         name: currentUser?.displayName || "Admin",
@@ -108,6 +131,29 @@ export function UserTable({ users, departments, onRefresh }: UserTableProps) {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
+      const token = await getAnyFirebaseIdToken();
+      if (token) {
+        const res = await fetch(
+          `/api/vivexa/admin/users/${encodeURIComponent(deleteTarget.id)}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+        if (res.status !== 503) {
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.error || "Failed to delete user");
+          }
+          toast.success(`User ${deleteTarget.displayName} deleted`);
+          setDeleteTarget(null);
+          await onRefresh();
+          return;
+        }
+      }
+
       await deleteAdminUser(deleteTarget.id, {
         id: currentUser?.id || "unknown",
         name: currentUser?.displayName || "Admin",
@@ -291,22 +337,26 @@ export function UserTable({ users, departments, onRefresh }: UserTableProps) {
                                 <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-600" /> Activate Account
                               </DropdownMenuItem>
                             ) : null}
-                            {u.status !== "suspended" ? (
-                              <DropdownMenuItem onClick={() => handleStatusChange(u.id, "suspended")}>
-                                <UserX className="mr-2 h-4 w-4 text-amber-600" /> Suspend Access
-                              </DropdownMenuItem>
+                            {!isPrimarySuperAdminEmail(u.email) ? (
+                              <>
+                                {u.status !== "suspended" ? (
+                                  <DropdownMenuItem onClick={() => handleStatusChange(u.id, "suspended")}>
+                                    <UserX className="mr-2 h-4 w-4 text-amber-600" /> Suspend Access
+                                  </DropdownMenuItem>
+                                ) : null}
+                                {u.status !== "inactive" ? (
+                                  <DropdownMenuItem onClick={() => handleStatusChange(u.id, "inactive")}>
+                                    <UserX className="mr-2 h-4 w-4 text-slate-600" /> Mark Inactive
+                                  </DropdownMenuItem>
+                                ) : null}
+                                {u.status !== "revoked" ? (
+                                  <DropdownMenuItem onClick={() => handleStatusChange(u.id, "revoked")}>
+                                    <UserX className="mr-2 h-4 w-4 text-destructive" /> Revoke Access
+                                  </DropdownMenuItem>
+                                ) : null}
+                              </>
                             ) : null}
-                            {u.status !== "inactive" ? (
-                              <DropdownMenuItem onClick={() => handleStatusChange(u.id, "inactive")}>
-                                <UserX className="mr-2 h-4 w-4 text-slate-600" /> Mark Inactive
-                              </DropdownMenuItem>
-                            ) : null}
-                            {u.status !== "revoked" ? (
-                              <DropdownMenuItem onClick={() => handleStatusChange(u.id, "revoked")}>
-                                <UserX className="mr-2 h-4 w-4 text-destructive" /> Revoke Access
-                              </DropdownMenuItem>
-                            ) : null}
-                            {!u.isSuperAdmin && isSuperAdmin ? (
+                            {!u.isSuperAdmin && !isPrimarySuperAdminEmail(u.email) && isSuperAdmin ? (
                               <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Award,
   Eye,
   MoreHorizontal,
   Pencil,
@@ -13,6 +14,11 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  downloadInternshipCertificatePdf,
+} from "@/lib/internship-letter-client";
+import { useAuth } from "@/contexts/auth-context";
+import { IssueInternshipLetterDialog } from "@/components/employees/issue-internship-letter-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,11 +63,15 @@ export function EmployeeTable({
   onEmployeeUpdated,
 }: EmployeeTableProps) {
   const router = useRouter();
+  const { can } = useAuth();
+  const canWrite = can("employees", "write");
+  const canDeletePerm = can("employees", "delete");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
   const [idCardTarget, setIdCardTarget] = useState<Employee | null>(null);
+  const [issueTarget, setIssueTarget] = useState<Employee | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const filtered = useMemo(() => {
@@ -72,7 +82,8 @@ export function EmployeeTable({
         employee.name.toLowerCase().includes(q) ||
         employee.employeeId.toLowerCase().includes(q) ||
         employee.designation.toLowerCase().includes(q) ||
-        employee.phone.toLowerCase().includes(q);
+        employee.phone.toLowerCase().includes(q) ||
+        (employee.internshipShift?.toLowerCase().includes(q) ?? false);
 
       const matchesType =
         typeFilter === "all" || employee.employeeType === typeFilter;
@@ -127,6 +138,9 @@ export function EmployeeTable({
             <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="Active">Active</SelectItem>
             <SelectItem value="Inactive">Inactive</SelectItem>
+            <SelectItem value="Internship Completed">
+              Internship Completed
+            </SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -193,20 +207,32 @@ export function EmployeeTable({
                         {employee.designation}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge
-                          variant={
-                            employee.employeeType === "Intern"
-                              ? "muted"
-                              : "secondary"
-                          }
-                        >
-                          {employee.employeeType}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant={
+                              employee.employeeType === "Intern"
+                                ? "muted"
+                                : "secondary"
+                            }
+                          >
+                            {employee.employeeType}
+                          </Badge>
+                          {employee.employeeType === "Intern" &&
+                          employee.internshipShift ? (
+                            <Badge variant="outline" className="text-[11px]">
+                              {employee.internshipShift}
+                            </Badge>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <Badge
                           variant={
-                            employee.status === "Active" ? "success" : "warning"
+                            employee.status === "Active"
+                              ? "success"
+                              : employee.status === "Internship Completed"
+                                ? "default"
+                                : "warning"
                           }
                         >
                           {employee.status}
@@ -226,27 +252,64 @@ export function EmployeeTable({
                                 View
                               </Link>
                             </DropdownMenuItem>
-                            <DropdownMenuItem asChild>
-                              <Link
-                                href={`/employees/${employee.employeeId}/edit`}
-                              >
-                                <Pencil className="h-4 w-4" />
-                                Edit
-                              </Link>
-                            </DropdownMenuItem>
+                            {canWrite ? (
+                              <DropdownMenuItem asChild>
+                                <Link
+                                  href={`/employees/${employee.employeeId}/edit`}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                  {employee.employeeType === "Intern"
+                                    ? "Edit Intern"
+                                    : "Edit"}
+                                </Link>
+                              </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuItem
                               onClick={() => setIdCardTarget(employee)}
                             >
                               <IdCard className="h-4 w-4" />
                               Download ID Card
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setDeleteTarget(employee)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
+                            {employee.employeeType === "Intern" &&
+                            (employee.latestInternshipCertificateId || canWrite) ? (
+                              <DropdownMenuItem
+                                onClick={async () => {
+                                  try {
+                                    if (employee.latestInternshipCertificateId) {
+                                      await downloadInternshipCertificatePdf(
+                                        employee.latestInternshipCertificateId,
+                                        "download",
+                                      );
+                                      toast.success(
+                                        `Downloaded ${employee.latestInternshipCertificateId}`,
+                                      );
+                                    } else {
+                                      setIssueTarget(employee);
+                                    }
+                                  } catch (err) {
+                                    toast.error(
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Internship letter action failed",
+                                    );
+                                  }
+                                }}
+                              >
+                                <Award className="h-4 w-4" />
+                                {employee.latestInternshipCertificateId
+                                  ? "Download Internship Letter"
+                                  : "Issue Internship Letter"}
+                              </DropdownMenuItem>
+                            ) : null}
+                            {canDeletePerm ? (
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeleteTarget(employee)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            ) : null}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>
@@ -295,6 +358,31 @@ export function EmployeeTable({
         onEmployeeUpdated={(updated) => {
           setIdCardTarget(updated);
           onEmployeeUpdated?.(updated);
+        }}
+      />
+
+      <IssueInternshipLetterDialog
+        open={!!issueTarget}
+        onOpenChange={(open) => !open && setIssueTarget(null)}
+        fixedIntern={issueTarget}
+        onIssued={async (res) => {
+          const target =
+            employees.find((e) => e.employeeId === res.record.internUid) ??
+            issueTarget;
+          if (target) {
+            onEmployeeUpdated?.({
+              ...target,
+              status: "Internship Completed",
+              department: res.record.departmentSnapshot,
+              internshipStartDate: res.record.startDateSnapshot,
+              internshipEndDate: res.record.endDateSnapshot,
+              latestInternshipCertificateId: res.record.certificateId,
+            });
+          }
+          await downloadInternshipCertificatePdf(
+            res.record.certificateId,
+            "download",
+          );
         }}
       />
     </div>

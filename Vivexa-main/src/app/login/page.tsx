@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -36,7 +36,15 @@ const allowSignup =
   process.env.NODE_ENV === "development";
 
 export default function LoginPage() {
-  const { login, register: registerAdmin, user, loading } = useAuth();
+  const {
+    login,
+    register: registerAdmin,
+    user,
+    unifiedSession,
+    hasVivexaAccess,
+    hasVitAccess,
+    loading,
+  } = useAuth();
   const { user: vitUser } = useVitAuth();
   const router = useRouter();
   const [mode, setMode] = useState<"signin" | "create">("signin");
@@ -52,19 +60,22 @@ export default function LoginPage() {
     defaultValues: { email: "", password: "" },
   });
 
-  const nextPath = () => {
+  const nextPath = useCallback(() => {
     if (typeof window === "undefined") return "/dashboard";
     const next = new URLSearchParams(window.location.search).get("next");
     return next && next.startsWith("/") && !next.startsWith("//")
       ? next
       : "/dashboard";
-  };
+  }, []);
 
   useEffect(() => {
-    if (!loading && user) {
+    if (loading) return;
+    if (user && hasVivexaAccess) {
       router.replace(nextPath());
+    } else if (!hasVivexaAccess && (vitUser || hasVitAccess)) {
+      router.replace("/secure-admin");
     }
-  }, [loading, user, router]);
+  }, [loading, user, vitUser, hasVivexaAccess, hasVitAccess, router, nextPath]);
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
@@ -73,11 +84,25 @@ export default function LoginPage() {
       if (mode === "create") {
         await registerAdmin(values.email, values.password);
         toast.success("Admin account created");
+        router.replace(nextPath());
       } else {
-        await login(values.email, values.password);
+        const session = await login(values.email, values.password);
+        if (
+          session &&
+          !session.isPrimarySuperAdmin &&
+          !session.isGlobalSuperAdmin &&
+          !session.organizations.vivexa.enabled
+        ) {
+          if (session.organizations.vit.enabled) {
+            toast.success("Signed in · opening Website 1 (VIT)");
+            router.replace("/secure-admin");
+            return;
+          }
+          throw new Error("Your account does not have active organization access.");
+        }
         toast.success("Welcome back");
+        router.replace(nextPath());
       }
-      router.replace(nextPath());
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Invalid email or password";
@@ -88,7 +113,7 @@ export default function LoginPage() {
     }
   });
 
-  if (loading || user) {
+  if (loading || (user && hasVivexaAccess)) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -116,10 +141,10 @@ export default function LoginPage() {
       >
         <div className="mb-8 text-center">
           <p className="font-display text-4xl font-semibold tracking-tight text-foreground">
-            Website 2 · Vivexa Tech
+            Unified Admin Sign In
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Employee, Portfolio & Content Management
+            One account for Vivexa Tech &amp; Vivexa Institute of Technology
           </p>
         </div>
 
@@ -129,12 +154,12 @@ export default function LoginPage() {
               <Lock className="h-5 w-5" />
             </div>
             <CardTitle>
-              {mode === "create" ? "Create admin account" : "Admin sign in"}
+              {mode === "create" ? "Create admin account" : "Sign in"}
             </CardTitle>
             <CardDescription>
               {mode === "create"
                 ? "This creates a Firebase Authentication user. Use a real email and a password of at least 6 characters."
-                : "Sign in with a Firebase Authentication user. Employee records cannot be used here."}
+                : "Sign in with your assigned administrator credentials."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -150,7 +175,7 @@ export default function LoginPage() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="you@vivexa.com"
+                  placeholder="you@vivexatech.in"
                   {...register("email")}
                 />
                 {errors.email ? (
@@ -203,7 +228,7 @@ export default function LoginPage() {
     </div>
   );
 
-  if (vitUser) {
+  if (vitUser || unifiedSession) {
     return <UnifiedShell contentClassName="p-0">{loginCard}</UnifiedShell>;
   }
 

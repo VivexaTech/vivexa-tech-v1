@@ -10,13 +10,21 @@ export default function RoleGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
+  const allowed =
+    !user ||
+    pathname.includes("/login") ||
+    canAccessPath(user.role, pathname, user.vitPermissions, user.email);
+
   useEffect(() => {
     if (loading || !user) return;
-    if (pathname.includes("/login")) return;
-    if (!canAccessPath(user.role, pathname)) {
+    if (!allowed) {
       router.replace("/secure-admin");
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, allowed, router]);
+
+  if (!loading && user && !allowed) {
+    return null;
+  }
 
   return <>{children}</>;
 }

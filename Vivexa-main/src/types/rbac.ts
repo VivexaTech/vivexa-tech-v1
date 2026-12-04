@@ -48,6 +48,8 @@ export interface AdminUserProfile {
   email: string;
   fullName: string;
   role: UserRole;
+  roleLabel?: string;
+  vitPermissions?: Permission[];
   status: "active" | "suspended";
   mustChangePassword?: boolean;
   assignedBatchIds?: string[];

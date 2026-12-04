@@ -8,6 +8,7 @@ import { UserForm } from "@/components/users/user-form";
 import { ModuleGuard } from "@/components/auth/module-guard";
 import { getAdminUser, getAdminUsers, updateAdminUser } from "@/lib/firebase/admin-users";
 import { getDepartments } from "@/lib/firebase/departments";
+import { getAnyFirebaseIdToken } from "@/lib/unified-session-client";
 import { useAuth } from "@/contexts/auth-context";
 import type { AdminUser, AdminUserFormData } from "@/types/auth";
 import type { Department } from "@/types/department";
@@ -48,11 +49,38 @@ export default function EditUserPage({ params }: Props) {
   }, [userId]);
 
   const handleUpdate = async (data: AdminUserFormData) => {
-    await updateAdminUser(userId, data, currentUser ? {
-      id: currentUser.id,
-      name: currentUser.displayName,
-      email: currentUser.email,
-    } : undefined);
+    const token = await getAnyFirebaseIdToken();
+    const res = await fetch(
+      `/api/vivexa/admin/users/${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(data),
+      },
+    );
+
+    if (res.status === 503) {
+      await updateAdminUser(
+        userId,
+        data,
+        currentUser
+          ? {
+              id: currentUser.id,
+              name: currentUser.displayName,
+              email: currentUser.email,
+            }
+          : undefined,
+      );
+      return;
+    }
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload.error || "Failed to update user");
+    }
   };
 
   return (

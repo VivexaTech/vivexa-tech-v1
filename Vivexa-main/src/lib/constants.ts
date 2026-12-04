@@ -6,7 +6,11 @@ export const COUNTER_COLLECTION = "counters";
 export const EMPLOYEE_COUNTER_DOC = "employeeId";
 
 export const EMPLOYEE_TYPES = ["Employee", "Intern"] as const;
-export const EMPLOYEE_STATUSES = ["Active", "Inactive"] as const;
+export const EMPLOYEE_STATUSES = [
+  "Active",
+  "Inactive",
+  "Internship Completed",
+] as const;
 
 export const PROJECTS_COLLECTION = "projects";
 export const SERVICES_COLLECTION = "services";
