@@ -12,6 +12,7 @@ import {
 } from "@/lib/unified-constants";
 import {
   getCachedUnifiedSession,
+  SessionAuthError,
   signOutUnified,
   syncUnifiedSessionWithToken,
 } from "@/lib/unified-session-client";
@@ -54,12 +55,20 @@ async function loadAdminProfile(currentUser: User): Promise<CustomUser | null> {
   if (!unifiedSession || unifiedSession.email !== emailLower) {
     try {
       const token = await currentUser.getIdToken();
-      const synced = await syncUnifiedSessionWithToken(token, emailLower);
+      const synced = await syncUnifiedSessionWithToken(
+        token,
+        emailLower,
+        () => currentUser.getIdToken(true),
+      );
       unifiedSession = synced.session;
     } catch (err) {
-      if (!isPrimary) {
-        console.warn("Unified session verification rejected VIT user:", err);
-        return null;
+      if (err instanceof SessionAuthError && (err.status === 401 || err.status === 403)) {
+        if (!isPrimary) {
+          console.warn("Unified session verification rejected VIT user:", err);
+          return null;
+        }
+      } else {
+        console.warn("Unified session sync unavailable; falling back to VIT profile:", err);
       }
     }
   }

@@ -1,14 +1,14 @@
 import { getVitAuth } from "@/lib/vit/firebase";
 
-async function getIdToken(): Promise<string> {
+async function getIdToken(forceRefresh = false): Promise<string> {
   const user = getVitAuth().currentUser;
   if (!user) throw new Error("Not authenticated");
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
 }
 
 async function adminFetch(path: string, options: RequestInit = {}) {
-  const token = await getIdToken();
-  const res = await fetch(path, {
+  const token = await getIdToken(false);
+  let res = await fetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -16,6 +16,19 @@ async function adminFetch(path: string, options: RequestInit = {}) {
       ...options.headers,
     },
   });
+  if (res.status === 401) {
+    const freshToken = await getIdToken(true).catch(() => null);
+    if (freshToken && freshToken !== token) {
+      res = await fetch(path, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${freshToken}`,
+          ...options.headers,
+        },
+      });
+    }
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || "Request failed");

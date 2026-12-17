@@ -1,9 +1,11 @@
 import { NextRequest } from "next/server";
-import { getAdminAuth, getAdminDb, isAdminConfigured } from "@/lib/vit/firebaseAdmin";
+import { getAdminDb, isAdminConfigured } from "@/lib/vit/firebaseAdmin";
 import {
   getAdminDb as getVivexaAdminDb,
   isVivexaAdminConfigured,
 } from "@/lib/firebase/admin";
+import { verifyFirebaseProjectToken } from "@/lib/firebase/token-verification";
+import { ApiAuthError } from "@/lib/firebase/api-auth-error";
 import {
   isPrimarySuperAdminEmail,
   PRIMARY_SUPER_ADMIN_EMAIL,
@@ -43,8 +45,14 @@ export async function verifyAdminRequest(request: NextRequest) {
 
   let decoded;
   try {
-    decoded = await getAdminAuth().verifyIdToken(token, true);
+    ({ decoded } = await verifyFirebaseProjectToken(token, {
+      allowVivexa: false,
+      allowVit: true,
+    }));
   } catch (err) {
+    if (err instanceof ApiAuthError) {
+      throw new VitAuthError(err.status, err.message);
+    }
     throw new VitAuthError(
       401,
       `Unauthorized: ${err instanceof Error ? err.message : "Invalid token"}`,

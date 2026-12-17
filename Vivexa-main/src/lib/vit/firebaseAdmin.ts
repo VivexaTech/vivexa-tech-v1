@@ -39,6 +39,17 @@ function readServiceAccount() {
     return null;
   }
 
+  if (
+    !clientEmail.endsWith(".gserviceaccount.com") ||
+    clientEmail.includes("xxxxx") ||
+    clientEmail.includes("BEGIN") ||
+    !privateKey.includes("BEGIN PRIVATE KEY") ||
+    !privateKey.includes("\n") ||
+    privateKey.includes("...")
+  ) {
+    return null;
+  }
+
   const vivexaProjectId = (
     process.env.VIVEXA_FIREBASE_PROJECT_ID ||
     process.env.FIREBASE_PROJECT_ID ||

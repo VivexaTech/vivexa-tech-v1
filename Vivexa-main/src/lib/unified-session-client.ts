@@ -5,6 +5,17 @@ import { getVitAuth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
 
 export const UNIFIED_SESSION_EVENT = "vivexa-unified-session-changed";
 
+export class SessionAuthError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = "SessionAuthError";
+  }
+}
+
 let cachedUnifiedSession: UnifiedSessionInfo | null = null;
 let inFlightSync: { key: string; promise: Promise<{ session: UnifiedSessionInfo | null; serverConfigured: boolean }> } | null = null;
 
@@ -39,9 +50,49 @@ export async function getAnyFirebaseIdToken(forceRefresh = false): Promise<strin
   return null;
 }
 
+async function postUnifiedSessionToken(token: string) {
+  const res = await fetch("/api/auth/unified-session", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ token }),
+    cache: "no-store",
+  });
+
+  if (res.status === 503) {
+    return {
+      ok: true as const,
+      session: null,
+      serverConfigured: false,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    return {
+      ok: false as const,
+      status: res.status,
+      error:
+        typeof data.error === "string" && data.error
+          ? data.error
+          : "Unable to verify unified organization access.",
+      code: typeof data.code === "string" ? data.code : undefined,
+    };
+  }
+
+  return {
+    ok: true as const,
+    session: data as unknown as UnifiedSessionInfo,
+    serverConfigured: true,
+  };
+}
+
 export async function syncUnifiedSessionWithToken(
   idToken: string,
   cacheKey?: string,
+  refreshToken?: () => Promise<string | null>,
 ): Promise<{ session: UnifiedSessionInfo | null; serverConfigured: boolean }> {
   const dedupeKey = cacheKey || idToken.slice(-24);
   if (inFlightSync && inFlightSync.key === dedupeKey) {
@@ -49,25 +100,24 @@ export async function syncUnifiedSessionWithToken(
   }
 
   const run = (async () => {
-    const res = await fetch("/api/auth/unified-session", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ token: idToken }),
-    });
+    let result = await postUnifiedSessionToken(idToken);
 
-    if (res.status === 503) {
+    if (!result.ok && result.status === 401 && refreshToken) {
+      const freshToken = await refreshToken().catch(() => null);
+      if (freshToken && freshToken !== idToken) {
+        result = await postUnifiedSessionToken(freshToken);
+      }
+    }
+
+    if (!result.ok) {
+      throw new SessionAuthError(result.status, result.error, result.code);
+    }
+
+    if (!result.session) {
       return { session: null, serverConfigured: false };
     }
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || "Unable to verify unified organization access.");
-    }
-
-    const session = data as UnifiedSessionInfo;
+    const session = result.session;
     setCachedUnifiedSession(session);
 
     if (
@@ -112,9 +162,31 @@ export async function signInUnifiedWithPassword(
   const order: ("vivexa" | "vit")[] =
     preferredOrg === "vit" ? ["vit", "vivexa"] : ["vivexa", "vit"];
 
+  // Clear any leftover session for a different account before signing in
+  const cleanupOps: Promise<unknown>[] = [];
+  if (
+    isVivexaFirebaseConfigured() &&
+    getClientAuth().currentUser &&
+    getClientAuth().currentUser?.email?.toLowerCase() !== normalizedEmail
+  ) {
+    cleanupOps.push(signOut(getClientAuth()));
+  }
+  if (
+    isVitFirebaseConfigured() &&
+    getVitAuth().currentUser &&
+    getVitAuth().currentUser?.email?.toLowerCase() !== normalizedEmail
+  ) {
+    cleanupOps.push(signOut(getVitAuth()));
+  }
+  if (cleanupOps.length > 0) {
+    setCachedUnifiedSession(null);
+    await Promise.allSettled(cleanupOps);
+  }
+
   let lastError: unknown = null;
   let signedInOrg: "vivexa" | "vit" | null = null;
   let idToken: string | null = null;
+  let refreshSignedInToken: (() => Promise<string | null>) | undefined;
 
   for (const org of order) {
     if (org === "vivexa" && !isVivexaFirebaseConfigured()) continue;
@@ -124,6 +196,7 @@ export async function signInUnifiedWithPassword(
       const auth = org === "vivexa" ? getClientAuth() : getVitAuth();
       const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
       idToken = await cred.user.getIdToken(true);
+      refreshSignedInToken = () => cred.user.getIdToken(true);
       signedInOrg = org;
       break;
     } catch (err) {
@@ -138,7 +211,11 @@ export async function signInUnifiedWithPassword(
   }
 
   try {
-    const syncResult = await syncUnifiedSessionWithToken(idToken, normalizedEmail);
+    const syncResult = await syncUnifiedSessionWithToken(
+      idToken,
+      normalizedEmail,
+      refreshSignedInToken,
+    );
     return { ...syncResult, signedInOrg };
   } catch (err) {
     await signOutUnified();

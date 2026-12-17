@@ -27,10 +27,10 @@ export async function POST(request: NextRequest) {
     const session = await buildOrSyncSessionForToken(token);
     return NextResponse.json(session, { status: 200 });
   } catch (err) {
-    const { status, error } = getApiErrorResponsePayload(
+    const { status, error, code } = getApiErrorResponsePayload(
       err,
       "Failed to establish unified session.",
     );
-    return NextResponse.json({ error }, { status });
+    return NextResponse.json(code ? { error, code } : { error }, { status });
   }
 }

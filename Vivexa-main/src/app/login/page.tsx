@@ -11,6 +11,8 @@ import { Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/auth-context";
 import { useAuth as useVitAuth } from "@/context/vit/AuthContext";
+import { getClientAuth, isVivexaFirebaseConfigured } from "@/lib/firebase/client";
+import { getVitAuth, isVitFirebaseConfigured } from "@/lib/vit/firebase";
 import { WebsiteSwitcher } from "@/components/layout/website-switcher";
 import { UnifiedShell } from "@/components/layout/unified-shell";
 import { Button } from "@/components/ui/button";
@@ -99,6 +101,17 @@ export default function LoginPage() {
             return;
           }
           throw new Error("Your account does not have active organization access.");
+        }
+        if (!session) {
+          const signedInVitOnly =
+            isVitFirebaseConfigured() &&
+            Boolean(getVitAuth().currentUser) &&
+            (!isVivexaFirebaseConfigured() || !getClientAuth().currentUser);
+          if (signedInVitOnly) {
+            toast.success("Signed in · opening Website 1 (VIT)");
+            router.replace("/secure-admin");
+            return;
+          }
         }
         toast.success("Welcome back");
         router.replace(nextPath());

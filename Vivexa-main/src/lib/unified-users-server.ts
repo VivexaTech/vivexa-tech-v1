@@ -19,6 +19,7 @@ import {
   type OrganizationKey,
 } from "@/lib/unified-constants";
 import { ApiAuthError } from "@/lib/firebase/verify-vivexa-request";
+import { verifyFirebaseProjectToken } from "@/lib/firebase/token-verification";
 import type { AppModule, GranularCapabilities, PermissionLevel, UserStatus } from "@/types/auth";
 import type { Permission, UserRole } from "@/types/rbac";
 import type {
@@ -194,12 +195,19 @@ async function ensureAuthAccount(
 ): Promise<{ uid: string; created: boolean } | null> {
   try {
     const existing = await auth.getUserByEmail(params.email);
-    await auth.updateUser(existing.uid, {
-      displayName: params.displayName,
-      disabled: params.disabled,
-      emailVerified: true,
-      ...(params.password ? { password: params.password } : {}),
-    });
+    const needsUpdate =
+      existing.displayName !== params.displayName ||
+      existing.disabled !== params.disabled ||
+      !existing.emailVerified ||
+      Boolean(params.password);
+    if (needsUpdate) {
+      await auth.updateUser(existing.uid, {
+        displayName: params.displayName,
+        disabled: params.disabled,
+        emailVerified: true,
+        ...(params.password ? { password: params.password } : {}),
+      });
+    }
     if (params.disabled) {
       await auth.revokeRefreshTokens(existing.uid).catch(() => {});
     }
@@ -983,48 +991,21 @@ export async function buildOrSyncSessionForToken(
   const vivexaConfigured = isVivexaAdminConfigured();
   const vitConfigured = isVitAdminConfigured();
 
-  if (!vivexaConfigured && !vitConfigured) {
+  const { decoded, source } = await verifyFirebaseProjectToken(token, {
+    allowVivexa: true,
+    allowVit: true,
+  });
+
+  const emailLower = normalizeEmail(decoded.email || "");
+  const displayNameFallback = String(decoded.name || "");
+  const tokenUid = decoded.uid;
+
+  if (!emailLower) {
     throw new ApiAuthError(
-      503,
-      "Server configuration error: Neither Firebase Admin SDK is configured.",
+      401,
+      "Unauthorized: Session token does not contain an email.",
+      "TOKEN_INVALID",
     );
-  }
-
-  let emailLower = "";
-  let displayNameFallback = "";
-  let tokenUid = "";
-  let source: "vivexa" | "vit" | null = null;
-
-  if (vivexaConfigured) {
-    const vivexaAuth = getVivexaAdminAuth();
-    if (vivexaAuth) {
-      try {
-        const decoded = await vivexaAuth.verifyIdToken(token, true);
-        emailLower = normalizeEmail(decoded.email || "");
-        displayNameFallback = String(decoded.name || "");
-        tokenUid = decoded.uid;
-        source = "vivexa";
-      } catch {
-        // Fallback to verifying against VIT Firebase Auth below
-      }
-    }
-  }
-
-  if (!source && vitConfigured) {
-    try {
-      const vitAuth = getVitAdminAuth();
-      const decoded = await vitAuth.verifyIdToken(token, true);
-      emailLower = normalizeEmail(decoded.email || "");
-      displayNameFallback = String(decoded.name || "");
-      tokenUid = decoded.uid;
-      source = "vit";
-    } catch {
-      // Handled below
-    }
-  }
-
-  if (!source || !emailLower) {
-    throw new ApiAuthError(401, "Unauthorized: Invalid or revoked session token.");
   }
 
   const isPrimary = isPrimarySuperAdminEmail(emailLower);
@@ -1133,6 +1114,16 @@ export async function buildOrSyncSessionForToken(
     }
 
     if (!legacyVivexa.enabled && !legacyVit.enabled) {
+      if (
+        (source === "vit" && !vitConfigured) ||
+        (source === "vivexa" && !vivexaConfigured)
+      ) {
+        throw new ApiAuthError(
+          503,
+          `Server configuration error: ${source === "vit" ? "VIT" : "Vivexa"} Firebase Admin SDK is not configured to read the legacy user directory.`,
+          "CONFIG_MISSING",
+        );
+      }
       throw new ApiAuthError(403, "Forbidden: No active organization membership found.");
     }
 

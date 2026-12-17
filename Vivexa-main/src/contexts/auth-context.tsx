@@ -13,6 +13,7 @@ import { FirebaseError } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  signOut as firebaseSignOut,
   type User,
 } from "firebase/auth";
 import { getClientAuth, isVivexaFirebaseConfigured } from "@/lib/firebase/client";
@@ -21,6 +22,7 @@ import { getDepartments } from "@/lib/firebase/departments";
 import { isPrimarySuperAdminEmail } from "@/lib/unified-constants";
 import {
   getCachedUnifiedSession,
+  SessionAuthError,
   signInUnifiedWithPassword,
   signOutUnified,
   syncUnifiedSessionWithToken,
@@ -141,7 +143,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       let session = getCachedUnifiedSession();
       if (!session || session.email !== emailLower) {
         const token = await firebaseUser.getIdToken();
-        const synced = await syncUnifiedSessionWithToken(token, emailLower);
+        const synced = await syncUnifiedSessionWithToken(
+          token,
+          emailLower,
+          () => firebaseUser.getIdToken(true),
+        );
         session = synced.session;
       }
 
@@ -202,7 +208,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAdminUser(profile);
       setDepartments(depts);
     } catch (err) {
-      console.error("Error loading Vivexa user profile:", err);
+      const isRevokedSession =
+        (err instanceof SessionAuthError && err.status === 401) ||
+        (err instanceof FirebaseError &&
+          (err.code === "auth/user-token-expired" ||
+            err.code === "auth/user-disabled" ||
+            err.code === "auth/invalid-user-token" ||
+            err.code === "auth/user-not-found"));
+      if (isRevokedSession) {
+        await firebaseSignOut(getClientAuth()).catch(() => {});
+        setUnifiedSession(null);
+        setUser(null);
+      } else {
+        console.error("Error loading Vivexa user profile:", err);
+      }
       setAdminUser(null);
     }
   }, []);

@@ -105,13 +105,21 @@ function getAdminCredentials() {
     );
   }
 
-  if (!clientEmail.endsWith(".gserviceaccount.com") || clientEmail.includes("BEGIN")) {
+  if (
+    !clientEmail.endsWith(".gserviceaccount.com") ||
+    clientEmail.includes("xxxxx") ||
+    clientEmail.includes("BEGIN")
+  ) {
     throw new Error(
       'VIVEXA_FIREBASE_CLIENT_EMAIL / FIREBASE_CLIENT_EMAIL is malformed. Use only the service account email (close the quote on its own line).'
     );
   }
 
-  if (!privateKey.includes("BEGIN PRIVATE KEY") || !privateKey.includes("\n")) {
+  if (
+    !privateKey.includes("BEGIN PRIVATE KEY") ||
+    !privateKey.includes("\n") ||
+    privateKey.includes("...")
+  ) {
     throw new Error(
       'VIVEXA_FIREBASE_PRIVATE_KEY / FIREBASE_PRIVATE_KEY is malformed. Paste the private_key value only.'
     );

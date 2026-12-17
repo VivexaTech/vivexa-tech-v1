@@ -1,15 +1,18 @@
 import { NextRequest } from "next/server";
-import type { DecodedIdToken } from "firebase-admin/auth";
 import {
-  getAdminAuth as getVivexaAdminAuth,
   getAdminDb as getVivexaAdminDb,
   isVivexaAdminConfigured,
 } from "@/lib/firebase/admin";
 import {
-  getAdminAuth as getVitAdminAuth,
   getAdminDb as getVitAdminDb,
   isAdminConfigured as isVitAdminConfigured,
 } from "@/lib/vit/firebaseAdmin";
+import {
+  ApiAuthError,
+  extractBearerToken,
+  getApiErrorResponsePayload,
+} from "@/lib/firebase/api-auth-error";
+import { verifyFirebaseProjectToken } from "@/lib/firebase/token-verification";
 import {
   isPrimarySuperAdminEmail,
   PRIMARY_SUPER_ADMIN_EMAIL,
@@ -35,15 +38,7 @@ import type {
 import type { Department } from "@/types/department";
 import type { UnifiedUser } from "@/types/unified-auth";
 
-export class ApiAuthError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ApiAuthError";
-  }
-}
+export { ApiAuthError, extractBearerToken, getApiErrorResponsePayload };
 
 export interface VerifiedVivexaActor {
   uid: string;
@@ -58,38 +53,6 @@ export interface VerifiedVivexaActor {
   capabilities: GranularCapabilities;
   tokenSource: "vivexa" | "vit";
   unifiedUser: UnifiedUser | null;
-}
-
-export function extractBearerToken(request: NextRequest): string {
-  const authHeader = request.headers.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    throw new ApiAuthError(401, "Unauthorized: Missing bearer token.");
-  }
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    throw new ApiAuthError(401, "Unauthorized: Empty bearer token.");
-  }
-  return token;
-}
-
-export function getApiErrorResponsePayload(
-  err: unknown,
-  fallbackMessage = "Request failed",
-): { status: number; error: string } {
-  if (err instanceof ApiAuthError) {
-    return { status: err.status, error: err.message };
-  }
-  const message = err instanceof Error ? err.message : fallbackMessage;
-  if (message.startsWith("Unauthorized")) {
-    return { status: 401, error: message };
-  }
-  if (message.startsWith("Forbidden")) {
-    return { status: 403, error: message };
-  }
-  if (message.startsWith("Server configuration error")) {
-    return { status: 503, error: message };
-  }
-  return { status: 500, error: message || fallbackMessage };
 }
 
 function mapUnifiedDoc(id: string, data: Record<string, unknown>): UnifiedUser {
@@ -148,53 +111,6 @@ function mapUnifiedDoc(id: string, data: Record<string, unknown>): UnifiedUser {
   };
 }
 
-async function verifyTokenAcrossProjects(
-  token: string,
-  allowVitFallback: boolean,
-): Promise<{ decoded: DecodedIdToken; source: "vivexa" | "vit" }> {
-  const vivexaConfigured = isVivexaAdminConfigured();
-  const vitConfigured = isVitAdminConfigured();
-
-  if (!vivexaConfigured && (!allowVitFallback || !vitConfigured)) {
-    throw new ApiAuthError(
-      503,
-      "Server configuration error: Firebase Admin SDK is not configured.",
-    );
-  }
-
-  if (vivexaConfigured) {
-    const vivexaAuth = getVivexaAdminAuth();
-    if (vivexaAuth) {
-      try {
-        const decoded = await vivexaAuth.verifyIdToken(token, true);
-        return { decoded, source: "vivexa" };
-      } catch (err) {
-        if (!allowVitFallback || !vitConfigured) {
-          throw new ApiAuthError(
-            401,
-            `Unauthorized: Invalid or revoked token (${err instanceof Error ? err.message : "verification failed"}).`,
-          );
-        }
-      }
-    }
-  }
-
-  if (allowVitFallback && vitConfigured) {
-    try {
-      const vitAuth = getVitAdminAuth();
-      const decoded = await vitAuth.verifyIdToken(token, true);
-      return { decoded, source: "vit" };
-    } catch (err) {
-      throw new ApiAuthError(
-        401,
-        `Unauthorized: Invalid or revoked token (${err instanceof Error ? err.message : "verification failed"}).`,
-      );
-    }
-  }
-
-  throw new ApiAuthError(401, "Unauthorized: Token could not be verified.");
-}
-
 async function findLegacyAdminUser(
   uid: string,
   emailLower: string,
@@ -241,10 +157,10 @@ export async function verifyVivexaRequest(
     );
   }
 
-  const { decoded, source } = await verifyTokenAcrossProjects(
-    token,
-    Boolean(options?.allowVitTokenForUnified),
-  );
+  const { decoded, source } = await verifyFirebaseProjectToken(token, {
+    allowVivexa: true,
+    allowVit: Boolean(options?.allowVitTokenForUnified),
+  });
 
   const emailLower = String(decoded.email || "").trim().toLowerCase();
   if (!emailLower) {
